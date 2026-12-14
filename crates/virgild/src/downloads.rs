@@ -308,11 +308,10 @@ impl Fetcher {
             }) {
                 return Ok(active.public.clone());
             }
-            job.public.id = self
-                .last_id
-                .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |id| id.checked_add(1))
-                .map_err(|_| anyhow!("download ids exhausted"))?
-                + 1;
+            // The jobs lock serializes all allocations, including the overflow check.
+            let last = self.last_id.load(Ordering::Relaxed);
+            job.public.id = last.checked_add(1).ok_or_else(|| anyhow!("download ids exhausted"))?;
+            self.last_id.store(job.public.id, Ordering::Relaxed);
             prune(&mut jobs);
             // Tried before and done with: this one takes its place.
             jobs.retain(|j| !(j.public.album == request.album && j.public.track == request.track));
