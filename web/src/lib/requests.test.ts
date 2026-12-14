@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { blocks } from './requests.ts';
+import { blocks, restoreQueue } from './requests.ts';
 import type { QueueItem } from './types/QueueItem.ts';
 
 let id = 0;
@@ -41,4 +41,11 @@ test('songs nobody requested group by album, and songs from several albums are n
 		]
 	);
 	assert.equal(new Set(b.map((x) => x.key)).size, b.length);
+});
+
+test('Undo restores the second copy of a song and leaves an idle queue stopped', () => {
+	const items = ['a', 'b', 'a'].map((uri) => ({ ...song(null, 0, null), uri }));
+	assert.deepEqual(restoreQueue(items, 2), { mode: 'replace', uris: ['a', 'b', 'a'], play: true, startIndex: 2 });
+	assert.equal(restoreQueue(items, -1).play, false);
+	assert.equal(restoreQueue(items, -1).startIndex, undefined);
 });

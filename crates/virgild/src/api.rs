@@ -259,7 +259,11 @@ async fn add(State(app): State<App>, caller: Caller, Json(req): Json<AddRequest>
     if uris.iter().any(|uri| uri.trim().is_empty()) {
         return Err(ApiError::bad_request("empty URI"));
     }
-    let start = req.start.and_then(|start| uris.iter().position(|uri| *uri == start)).unwrap_or(0);
+    let start = match req.start_index {
+        Some(i) if (i as usize) < uris.len() => i as usize,
+        Some(_) => return Err(ApiError::bad_request("startIndex outside added songs")),
+        None => req.start.and_then(|start| uris.iter().position(|uri| *uri == start)).unwrap_or(0),
+    };
     let added = app.request(&caller, &uris, req.mode, req.play, start, clean_note(req.note)).await?;
     Ok(Json(added))
 }
@@ -369,7 +373,13 @@ async fn forget(State(app): State<App>, caller: Caller, Path(id): Path<String>) 
 }
 
 async fn set_party(State(app): State<App>, caller: Caller, Json(req): Json<PartyRequest>) -> ApiResult {
-    host_only(&caller, "run the request line")?;
+    // While closed, even an unregistered caller has playback controls. Opening must
+    // leave a registered host who can close the line again.
+    if req.open == Some(true) {
+        hosts_only(&caller, "open the request line")?;
+    } else {
+        host_only(&caller, "run the request line")?;
+    }
     let was_open = app.party.is_open();
     app.party.set(req.open, req.rules);
     match (was_open, app.party.is_open()) {
@@ -638,5 +648,26 @@ mod tests {
         assert!(etag_matches(&sent("*"), "\"7\""));
         assert!(!etag_matches(&sent("\"70\""), "\"7\""));
         assert!(!etag_matches(&sent(""), "\"7\""));
+    }
+
+    #[tokio::test]
+    async fn opening_requires_a_registered_host() {
+        let dir = std::env::temp_dir().join(format!("virgil-first-open-{}", std::process::id()));
+        std::fs::create_dir(&dir).unwrap();
+        let config = crate::config::Config { data_dir: dir.clone(), ..Default::default() };
+        let lib = virgil_library::Library::open(&dir, &config.mpd).unwrap();
+        let app = App::new(config, lib, virgil_radio::Nts::new().unwrap(), None, None);
+        let token = "test-device-00000001";
+        let toggle = |open| {
+            set_party(State(app.clone()), app.caller(Some(token)), Json(PartyRequest { open: Some(open), rules: None }))
+        };
+        assert_eq!(toggle(true).await.unwrap_err().status, StatusCode::FORBIDDEN);
+        assert!(!app.party.is_open());
+        app.party
+            .register(token, &ProfileRequest { name: "Test".into(), sign: "TS".into(), color: 2, join: None })
+            .unwrap();
+        toggle(true).await.unwrap();
+        toggle(false).await.unwrap();
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }

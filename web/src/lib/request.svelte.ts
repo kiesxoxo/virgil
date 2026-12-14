@@ -6,6 +6,7 @@ import { api } from './api.ts';
 import { hub } from './hub.svelte.ts';
 import { span } from './format.ts';
 import { line, ordinal } from './party.svelte.ts';
+import { restoreQueue } from './requests.ts';
 import { isStream } from './radio.svelte.ts';
 import { toasts } from './toast.svelte.ts';
 import type { Added } from './types/Added.ts';
@@ -36,14 +37,14 @@ async function request(what: What, note?: string) {
  * that was playing, and how far into it. (A tap on a song of a long list is easy to get wrong.)
  */
 async function replace(req: AddRequest) {
-	const before = hub.queue.items.map((item) => item.uri);
+	const before = restoreQueue(hub.queue.items, hub.currentIndex);
 	const playing = hub.current;
 	const elapsed = hub.elapsed;
 	const wasPlaying = hub.playing;
 	const added = await api.add(req);
-	if (before.length && line.host) {
+	if (before.uris.length && line.host) {
 		toasts.undoable('Queue replaced', async () => {
-			await api.add({ uris: before, mode: 'replace', play: !!playing, start: playing?.uri });
+			await api.add(before);
 			if (playing && !isStream(playing.uri) && elapsed > 1) await api.seek(elapsed);
 			if (playing && !wasPlaying) await api.toggle();
 		});

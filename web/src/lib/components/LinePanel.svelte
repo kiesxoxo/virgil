@@ -64,7 +64,7 @@
 	]);
 </script>
 
-{#if line.host}
+{#if line.self?.host}
 	<button
 		type="button"
 		class="wide flex h-14 w-full items-center justify-center gap-2.5 text-[15px] uppercase disabled:text-faint {line.open ? 'press border-b border-line' : 'press bg-accent text-accent-fg'}"

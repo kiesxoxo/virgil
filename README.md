@@ -326,6 +326,9 @@ POST   /api/sources/{name}/{acquire,release}
 GET    /art/{key}-{300,600,1000}.jpg     immutable
 ```
 
+For repeated songs, `POST /api/queue` accepts `startIndex`, the zero-based position within the added songs.
+It takes precedence over `start`. Opening the request line requires a registered host.
+
 Each browser sends a random device token in `x-virgil-token` (`?token=` on the WebSocket); that is
 how the request line knows who is who. `POST /api/queue` answers with where the songs landed
 (`{"ids", "position", "ahead"}`). The API has no authentication; keep the Pi on a trusted network.

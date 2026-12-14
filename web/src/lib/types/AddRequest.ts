@@ -13,4 +13,4 @@ start?: string,
 /**
  * A dedication that comes with the request.
  */
-note?: string, };
+note?: string, startIndex?: number, };

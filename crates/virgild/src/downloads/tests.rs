@@ -19,6 +19,7 @@ const IN_LIBRARY: &str = "/data/Music/Emptyset/Emptyset (2009)/01 Flint.flac";
 /// What the stand-ins have, and what they were asked.
 #[derive(Default)]
 struct Fake {
+    pause: Option<Arc<tokio::sync::Notify>>,
     /// Lidarr has the album (id 158).
     has_album: bool,
     /// Lidarr has every track's file.
@@ -77,7 +78,14 @@ fn lidarr(fake: Shared) -> Router {
         .route(
             "/api/v1/album/monitor",
             axum::routing::put(|State(f): State<Shared>, Json(body): Json<Value>| async move {
-                f.lock().unwrap().monitored.push(body);
+                let pause = {
+                    let mut f = f.lock().unwrap();
+                    f.monitored.push(body);
+                    f.pause.clone()
+                };
+                if let Some(p) = pause {
+                    p.notified().await;
+                }
                 StatusCode::ACCEPTED
             }),
         )
@@ -346,4 +354,28 @@ fn ordinals() {
         [1, 2, 3, 4, 11, 12, 13, 21, 22, 103].map(ordinal),
         ["1st", "2nd", "3rd", "4th", "11th", "12th", "13th", "21st", "22nd", "103rd"]
     );
+}
+
+#[tokio::test]
+async fn dismissed_worker_cannot_overwrite_a_new_download() {
+    let fake = Shared::default();
+    let pause = Arc::new(tokio::sync::Notify::new());
+    fake.lock().unwrap().has_album = true;
+    fake.lock().unwrap().pause = Some(pause.clone());
+    let f = fetcher(&fake, Patience::default()).await;
+    let a = f.start(&DownloadRequest { album: ALBUM.into(), track: None }, None).await.unwrap();
+    let lib = Library::default();
+    tokio::time::timeout(Duration::from_secs(5), async {
+        tokio::join!(f.round(&lib), async {
+            while fake.lock().unwrap().monitored.is_empty() {
+                tokio::task::yield_now().await;
+            }
+            f.dismiss(a.id).await;
+            f.start(&DownloadRequest { album: ALBUM.into(), track: Some(1001) }, None).await.unwrap();
+            pause.notify_one();
+        });
+    })
+    .await
+    .unwrap();
+    assert_eq!(only(&f).track, Some(1001));
 }

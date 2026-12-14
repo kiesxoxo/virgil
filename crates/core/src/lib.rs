@@ -625,6 +625,10 @@ pub struct AddRequest {
     /// A dedication that comes with the request.
     #[ts(optional)]
     pub note: Option<String>,
+    // Zero-based position within the added songs. Takes precedence over start for duplicate URIs.
+    #[serde(rename = "startIndex")]
+    #[ts(optional)]
+    pub start_index: Option<u32>,
 }
 
 /// Where a request landed.

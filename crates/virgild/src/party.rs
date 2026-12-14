@@ -182,7 +182,7 @@ impl State {
 
     /// The aircheck entry of the song playing, if it was logged.
     fn logged_entry(&mut self) -> Option<&mut Played> {
-        if self.logged.is_none() || self.logged != self.votes.song_id {
+        if !self.saved.open || self.logged.is_none() || self.logged != self.votes.song_id {
             return None;
         }
         self.saved.aircheck.as_mut()?.played.last_mut()
@@ -198,7 +198,17 @@ impl PartyStore {
             }),
             Err(_) => Saved::default(),
         };
-        Self::with(Some(path), saved)
+        let store = Self::with(Some(path), saved);
+        // Older versions could open the line before any host had registered.
+        // End that night normally, preserving the aircheck and everyone's roles.
+        let orphaned = {
+            let state = store.lock();
+            state.saved.open && !state.saved.people.iter().any(|m| m.person.host && !m.tokens.is_empty())
+        };
+        if orphaned {
+            store.set(Some(false), None);
+        }
+        store
     }
 
     #[cfg(test)]
@@ -387,24 +397,36 @@ impl PartyStore {
         let mut state = self.lock();
         let rematch = std::mem::take(&mut state.rematch);
         let by_id: HashMap<u32, &QueueItem> = items.iter().map(|i| (i.id, i)).collect();
-        let (mut kept, mut rest): (Vec<Picked>, Vec<Picked>) = std::mem::take(&mut state.saved.picks)
-            .into_iter()
-            .partition(|p| by_id.get(&p.id).is_some_and(|i| i.uri == p.uri));
-        let mut changed = !rest.is_empty();
-        if rematch && !rest.is_empty() {
-            let mut picked: HashSet<u32> = kept.iter().map(|p| p.id).collect();
-            // The same place first, then the first copy of the song nobody has.
-            rest.retain(|pick| {
+        let mut picks = std::mem::take(&mut state.saved.picks);
+        let mut kept = Vec::with_capacity(picks.len());
+        let mut picked = HashSet::new();
+        let mut changed = false;
+        // A restarted MPD can reuse an old id for a different copy of the same URI.
+        // Reserve matching positions before considering ids, then use queue order.
+        if rematch {
+            let mut unmatched = Vec::new();
+            for mut pick in picks {
                 let same = pick.pos.and_then(|pos| items.get(pos as usize)).filter(|item| item.uri == pick.uri);
-                match same.filter(|item| !picked.contains(&item.id)) {
-                    Some(item) => {
-                        picked.insert(item.id);
-                        kept.push(Picked { id: item.id, ..pick.clone() });
-                        false
-                    }
-                    None => true,
+                if let Some(item) = same.filter(|item| picked.insert(item.id)) {
+                    changed |= item.id != pick.id;
+                    pick.id = item.id;
+                    kept.push(pick);
+                } else {
+                    unmatched.push(pick);
                 }
-            });
+            }
+            picks = unmatched;
+        }
+        let mut rest = Vec::new();
+        for pick in picks {
+            if by_id.get(&pick.id).is_some_and(|item| item.uri == pick.uri) && (!rematch || picked.insert(pick.id)) {
+                kept.push(pick);
+            } else {
+                changed = true;
+                rest.push(pick);
+            }
+        }
+        if rematch && !rest.is_empty() {
             for item in items.iter().filter(|i| !picked.contains(&i.id)) {
                 if let Some(at) = rest.iter().position(|p| p.uri == item.uri) {
                     let mut pick = rest.remove(at);
@@ -781,5 +803,47 @@ mod tests {
         store.annotate(&mut queue);
         assert_eq!(queue[0].pick.as_ref().unwrap().note.as_deref(), Some("hi"));
         std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn loading_a_hostless_line_closes_it_and_preserves_history() {
+        let dir = std::env::temp_dir().join(format!("virgil-hostless-{}", std::process::id()));
+        std::fs::create_dir(&dir).unwrap();
+        let path = dir.join("party.json");
+        let store = PartyStore::load(path.clone());
+        store.set(Some(true), None);
+        store.now_playing(Some(&item(1, "a")), true, 0.0);
+        let restored = PartyStore::load(path);
+        assert!(!restored.is_open());
+        let night = restored.aircheck().unwrap();
+        assert!(night.closed.is_some());
+        assert_eq!(night.played.len(), 1);
+        assert!(restored.register(OLA, &profile("Ola")).unwrap().host);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn overlapping_ids_after_restart_preserve_duplicate_owners() {
+        let store = PartyStore::in_memory();
+        store.reconcile(&[]);
+        store.record(&[2], &["a".into()], "ola", None);
+        store.record(&[3], &["a".into()], "jan", None);
+        store.reconcile(&[item(2, "a"), item(3, "a")]);
+        store.mpd_reconnected();
+        let mut queue = [item(1, "a"), item(2, "a")];
+        store.reconcile(&queue);
+        store.annotate(&mut queue);
+        assert_eq!(queue[0].pick.as_ref().unwrap().by, "ola");
+        assert_eq!(queue[1].pick.as_ref().unwrap().by, "jan");
+    }
+
+    #[test]
+    fn skipping_after_close_leaves_the_aircheck_unchanged() {
+        let store = PartyStore::in_memory();
+        store.set(Some(true), None);
+        store.now_playing(Some(&item(1, "a")), true, 0.);
+        store.set(Some(false), None);
+        store.skipping();
+        assert!(!store.aircheck().unwrap().played[0].skipped);
     }
 }

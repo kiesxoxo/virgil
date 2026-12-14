@@ -12,7 +12,7 @@ const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
 
 /// A shared, lazily (re)connecting command connection.
 ///
-/// MPD drops idle clients after `connection_timeout`, so a failed command is
+/// MPD drops idle clients after `connection_timeout`, so a failed read is
 /// retried once on a fresh connection.
 #[derive(Clone)]
 pub struct Mpd {
@@ -56,7 +56,14 @@ impl Mpd {
 
     async fn exec(&self, request: Request<'_>) -> Result<Response> {
         let mut slot = self.conn.lock().await;
-        let mut retried = false;
+        // A lost reply can mean MPD already applied the command. Never replay a mutation.
+        let mut retry = match request {
+            Request::One(command) => matches!(
+                command.split_ascii_whitespace().next(),
+                Some("status" | "playlistinfo" | "outputs" | "lsinfo" | "albumart" | "readpicture")
+            ),
+            Request::List(_) => false,
+        };
         loop {
             // Out of the slot while a command runs on it: if this future is dropped half way (the
             // HTTP client that asked hung up), the connection goes with it, rather than answer the
@@ -71,11 +78,11 @@ impl Mpd {
             };
             match result {
                 Err(e) if e.is_connection() => {
-                    if retried {
+                    if !retry {
                         return Err(e);
                     }
                     debug!("mpd connection lost ({e}), reconnecting");
-                    retried = true;
+                    retry = false;
                 }
                 other => {
                     *slot = Some(conn);
@@ -198,6 +205,27 @@ mod tests {
         let status = mpd.run("status").await.unwrap();
         assert_eq!(status.pairs, [("state".to_string(), "play".to_string())]);
         drop(mpd);
+        server.await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn lost_replies_retry_reads_but_never_repeat_next() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let mpd = Mpd::new(&listener.local_addr().unwrap().to_string());
+        let server = tokio::spawn(async move {
+            // Drop both the mutation's reply and the first status reply.
+            for (expected, reply) in [("next", false), ("status", false), ("status", true)] {
+                let (socket, _) = listener.accept().await.unwrap();
+                let (read, mut write) = socket.into_split();
+                write.write_all(b"OK MPD 0.24.0\n").await.unwrap();
+                assert_eq!(BufReader::new(read).lines().next_line().await.unwrap().as_deref(), Some(expected));
+                if reply {
+                    write.write_all(b"state: play\nOK\n").await.unwrap();
+                }
+            }
+        });
+        assert!(mpd.run("next").await.unwrap_err().is_connection());
+        assert_eq!(mpd.run("status").await.unwrap().get("state"), Some("play"));
         server.await.unwrap();
     }
 }

@@ -11,6 +11,7 @@ use std::io::Write;
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::PathBuf;
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 
 use anyhow::{Context, anyhow, bail};
@@ -78,6 +79,8 @@ pub struct Fetcher {
     placement: tokio::sync::Mutex<Option<Placement>>,
     artists: tokio::sync::Mutex<Option<(Instant, Vec<Artist>)>>,
     jobs: Mutex<Vec<Job>>,
+    // A worker can still hold a dismissed job until its current round finishes.
+    last_id: AtomicU32,
     path: Option<PathBuf>,
     /// Held while downloads are moved on, so two rounds never work on one.
     round: tokio::sync::Mutex<()>,
@@ -183,6 +186,7 @@ impl Fetcher {
             patience,
             placement: tokio::sync::Mutex::default(),
             artists: tokio::sync::Mutex::default(),
+            last_id: AtomicU32::new(jobs.iter().map(|j| j.public.id).max().unwrap_or(0)),
             jobs: Mutex::new(jobs),
             path,
             round: tokio::sync::Mutex::default(),
@@ -298,10 +302,20 @@ impl Fetcher {
 
         let public = {
             let mut jobs = self.jobs.lock().expect("jobs lock");
+            // Another caller may have started it during the Lidarr lookups.
+            if let Some(active) = jobs.iter().find(|j| {
+                j.public.album == request.album && j.public.track == request.track && !j.public.state.finished()
+            }) {
+                return Ok(active.public.clone());
+            }
+            job.public.id = self
+                .last_id
+                .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |id| id.checked_add(1))
+                .map_err(|_| anyhow!("download ids exhausted"))?
+                + 1;
             prune(&mut jobs);
             // Tried before and done with: this one takes its place.
             jobs.retain(|j| !(j.public.album == request.album && j.public.track == request.track));
-            job.public.id = jobs.iter().map(|j| j.public.id).max().unwrap_or(0) + 1;
             info!("download {}: {} – {}", job.public.id, job.public.artist, job.public.title);
             jobs.push(job.clone());
             self.save(&jobs);
