@@ -221,8 +221,6 @@ pub struct Nts {
 
 impl Nts {
     pub fn new() -> anyhow::Result<Self> {
-        // reqwest is built without a bundled crypto provider; ring is pure Rust and cross-compiles cleanly.
-        let _ = rustls::crypto::ring::default_provider().install_default();
         let http = reqwest::Client::builder()
             .user_agent(USER_AGENT)
             .connect_timeout(Duration::from_secs(8))
