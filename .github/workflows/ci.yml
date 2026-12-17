@@ -12,13 +12,27 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
+    outputs:
+      docker_changed: ${{ steps.changes.outputs.docker_changed }}
     steps:
-      - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
+          persist-credentials: false
+          fetch-depth: 2
+      - id: changes
+        if: github.event_name == 'pull_request'
+        # Compare the PR merge commit with its first parent (the base).
+        run: |
+          files=$(git diff --name-only HEAD^1 HEAD -- Dockerfile .dockerignore docker/ .github/workflows/ci.yml)
+          if [[ -n "$files" ]]; then
+            echo "docker_changed=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: stable
           components: clippy, rustfmt
-      - uses: Swatinem/rust-cache@v2
-      - uses: actions/setup-node@v7
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 24
           cache: npm
@@ -29,13 +43,31 @@ jobs:
         run: |
           npm ci --no-audit --no-fund
           npm run check
+          npm test
           npm run build
 
       - run: cargo fmt --all --check
-      - run: cargo clippy --workspace --all-targets -- -D warnings
-      - run: cargo test --workspace
+      - run: cargo clippy --locked --workspace --all-targets -- -D warnings
+      - run: cargo test --locked --workspace
       - name: TypeScript types are up to date
-        run: git diff --exit-code -- web/src/lib/types
+        run: |
+          git add -N -- web/src/lib/types
+          git diff --exit-code -- web/src/lib/types
+
+  # Exercise base-image and packaging changes without registry credentials.
+  image-check:
+    needs: test
+    if: needs.test.outputs.docker_changed == 'true'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
+        with:
+          context: .
+          cache-from: type=gha,scope=image-amd64
 
   # Each architecture builds on its own native runner (MPD and FFmpeg compile
   # from source, far too slow under QEMU), is pushed by digest and smoke-tested;
@@ -58,22 +90,24 @@ jobs:
     env:
       IMAGE: ghcr.io/${{ github.repository }}
     steps:
-      - uses: actions/checkout@v7
-      - uses: docker/setup-buildx-action@v4
-      - uses: docker/login-action@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
       - id: meta
-        uses: docker/metadata-action@v6
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6
         with:
           images: ${{ env.IMAGE }}
           labels: |
             org.opencontainers.image.title=virgil
             org.opencontainers.image.description=Bit-perfect music player with a web UI and AirPlay 2 hand-off, for Raspberry Pi
       - id: build
-        uses: docker/build-push-action@v7
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
         with:
           context: .
           platforms: linux/${{ matrix.arch }}
@@ -112,7 +146,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/digests"
           digest="${{ steps.build.outputs.digest }}"
           touch "$RUNNER_TEMP/digests/${digest#sha256:}"
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: digests-${{ matrix.arch }}
           path: ${{ runner.temp }}/digests/*
@@ -128,28 +162,38 @@ jobs:
     env:
       IMAGE: ghcr.io/${{ github.repository }}
     steps:
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           path: ${{ runner.temp }}/digests
           pattern: digests-*
           merge-multiple: true
-      - uses: docker/setup-buildx-action@v4
-      - uses: docker/login-action@v4
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - id: meta
-        uses: docker/metadata-action@v6
-        with:
-          images: ${{ env.IMAGE }}
-          tags: |
-            type=raw,value=latest,enable={{is_default_branch}}
-            type=sha
       - name: Tag the multi-arch image
         working-directory: ${{ runner.temp }}/digests
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          docker buildx imagetools create \
-            $(jq -cr '.tags | map("-t " + .) | join(" ")' <<< "$DOCKER_METADATA_OUTPUT_JSON") \
-            $(printf "$IMAGE@sha256:%s " *)
-          docker buildx imagetools inspect "$IMAGE:${{ steps.meta.outputs.version }}"
+          digests=(*)
+          [[ ${#digests[@]} == 2 ]] || { echo "::error::Expected two image digests"; exit 1; }
+          sources=()
+          for digest in "${digests[@]}"; do
+            [[ $digest =~ ^[0-9a-f]{64}$ ]] || exit 1
+            sources+=("$IMAGE@sha256:$digest")
+          done
+
+          # Keep the short tag for users. Releases use the full commit SHA.
+          tags=(-t "$IMAGE:sha-$GITHUB_SHA" -t "$IMAGE:sha-${GITHUB_SHA::7}")
+          # A slower run or a rerun of an older commit can finish after a newer one.
+          if [[ $GITHUB_REF == refs/heads/main ]]; then
+            head=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)
+            if [[ $head == "$GITHUB_SHA" ]]; then
+              tags+=(-t "$IMAGE:latest")
+            fi
+          fi
+          docker buildx imagetools create "${tags[@]}" "${sources[@]}"
+          docker buildx imagetools inspect "$IMAGE:sha-$GITHUB_SHA"
