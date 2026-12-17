@@ -35,3 +35,6 @@ updates:
     schedule:
       interval: "weekly"
     open-pull-requests-limit: 1
+    ignore:
+      - dependency-name: "node"
+        versions: ["25-bookworm-slim", ">= 25, < 26"]
