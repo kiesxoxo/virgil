@@ -22,7 +22,7 @@ clap = { version = "4", features = ["derive", "env"] }
 html-escape = "0.2"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
 mime_guess = "2"
-num-bigint = "0.4"
+num-bigint = "0.5"
 reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "http2", "system-proxy", "json", "query"] }
 ring = "0.17"
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
