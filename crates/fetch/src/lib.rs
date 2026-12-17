@@ -23,8 +23,6 @@ const USER_AGENT: &str = concat!("Virgil/", env!("CARGO_PKG_VERSION"), " ( https
 /// A client for services on the local network. Lidarr's lookups go out to its metadata server, so
 /// they get a generous timeout.
 fn client() -> anyhow::Result<reqwest::Client> {
-    // reqwest is built without a bundled crypto provider; ring is pure Rust and cross-compiles cleanly.
-    let _ = rustls::crypto::ring::default_provider().install_default();
     Ok(reqwest::Client::builder()
         .user_agent(USER_AGENT)
         .connect_timeout(Duration::from_secs(5))
