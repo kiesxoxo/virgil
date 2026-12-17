@@ -133,7 +133,9 @@ FROM scratch
 COPY --from=rootfs / /
 COPY --from=build /out/virgild /usr/local/bin/virgild
 COPY --chmod=755 docker/entrypoint.sh /usr/local/bin/virgil-entrypoint
-ENV PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
+ARG BUILD_VERSION
+ENV VIRGIL_BUILD_VERSION=$BUILD_VERSION \
+	PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
 	VIRGIL_PORT=80 \
 	ALSA_CARD=sndrpihifiberry \
 	MPD_DOP=yes \

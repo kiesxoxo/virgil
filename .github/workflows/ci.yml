@@ -12,7 +12,12 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: read
     outputs:
+      input_tag: ${{ steps.lookup.outputs.input_tag }}
+      reuse: ${{ steps.lookup.outputs.reuse }}
       docker_changed: ${{ steps.changes.outputs.docker_changed }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -54,6 +59,27 @@ jobs:
           git add -N -- web/src/lib/types
           git diff --exit-code -- web/src/lib/types
 
+      # Only main can populate this index, after both smoke tests. Manual
+      # dispatch bypasses reuse for base-image and system-package refreshes.
+      - name: Look up a tested image for these Docker inputs
+        id: lookup
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          IMAGE: ghcr.io/${{ github.repository }}
+        run: |
+          set -o pipefail
+          key=$(git ls-tree -r HEAD -- Dockerfile .dockerignore .cargo Cargo.toml Cargo.lock crates web docker/entrypoint.sh | sha256sum | cut -d' ' -f1)
+          echo "input_tag=inputs-$key" >> "$GITHUB_OUTPUT"
+          if [[ $GITHUB_EVENT_NAME == push ]]; then
+            echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+            if digest=$(docker buildx imagetools inspect "$IMAGE:inputs-$key" --format '{{.Manifest.Digest}}') &&
+               [[ $digest =~ ^sha256:[0-9a-f]{64}$ ]]; then
+              echo "reuse=$digest" >> "$GITHUB_OUTPUT"
+              echo "Reusing tested image $digest" >> "$GITHUB_STEP_SUMMARY"
+            fi
+          fi
+
   # Exercise base-image and packaging changes without registry credentials.
   image-check:
     needs: test
@@ -74,7 +100,7 @@ jobs:
   # the manifest job then tags both as one multi-arch image.
   image:
     needs: test
-    if: github.event_name != 'pull_request'
+    if: github.event_name != 'pull_request' && !needs.test.outputs.reuse
     strategy:
       matrix:
         include:
@@ -110,6 +136,9 @@ jobs:
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
         with:
           context: .
+          pull: ${{ github.event_name == 'workflow_dispatch' }}
+          no-cache: ${{ github.event_name == 'workflow_dispatch' }}
+          build-args: BUILD_VERSION=0.0.${{ github.run_number }}
           platforms: linux/${{ matrix.arch }}
           labels: ${{ steps.meta.outputs.labels }}
           outputs: type=image,name=${{ env.IMAGE }},push-by-digest=true,name-canonical=true,push=true
@@ -121,6 +150,7 @@ jobs:
           REF: ${{ env.IMAGE }}@${{ steps.build.outputs.digest }}
         run: |
           docker pull -q "$REF"
+          [[ $(docker run --rm -e VIRGIL_VERSION=1.2.3 --entrypoint virgild "$REF" --version) == "virgild 1.2.3" ]]
           version=$(docker run --rm --entrypoint mpd "$REF" --version)
           echo "$version"
           for want in '\[flac\]' '\[mpg123\]' '\[vorbis\]' '\[opus\]' '\[wavpack\]' '\[dsf\]' '\[dsdiff\]' \
@@ -154,7 +184,10 @@ jobs:
           retention-days: 1
 
   manifest:
-    needs: image
+    needs: [test, image]
+    if: >-
+      !cancelled() && needs.test.result == 'success' &&
+      (needs.image.result == 'success' || (needs.image.result == 'skipped' && needs.test.outputs.reuse != ''))
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -163,6 +196,7 @@ jobs:
       IMAGE: ghcr.io/${{ github.repository }}
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        if: needs.image.result == 'success'
         with:
           path: ${{ runner.temp }}/digests
           pattern: digests-*
@@ -174,20 +208,29 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
       - name: Tag the multi-arch image
-        working-directory: ${{ runner.temp }}/digests
         env:
           GH_TOKEN: ${{ github.token }}
+          REUSE: ${{ needs.test.outputs.reuse }}
+          INPUT_TAG: ${{ needs.test.outputs.input_tag }}
         run: |
-          digests=(*)
-          [[ ${#digests[@]} == 2 ]] || { echo "::error::Expected two image digests"; exit 1; }
-          sources=()
-          for digest in "${digests[@]}"; do
-            [[ $digest =~ ^[0-9a-f]{64}$ ]] || exit 1
-            sources+=("$IMAGE@sha256:$digest")
-          done
+          if [[ -n $REUSE ]]; then
+            sources=("$IMAGE@$REUSE")
+          else
+            cd "$RUNNER_TEMP/digests"
+            digests=(*)
+            [[ ${#digests[@]} == 2 ]] || { echo "::error::Expected two image digests"; exit 1; }
+            sources=()
+            for digest in "${digests[@]}"; do
+              [[ $digest =~ ^[0-9a-f]{64}$ ]] || exit 1
+              sources+=("$IMAGE@sha256:$digest")
+            done
+          fi
 
           # Keep the short tag for users. Releases use the full commit SHA.
           tags=(-t "$IMAGE:sha-$GITHUB_SHA" -t "$IMAGE:sha-${GITHUB_SHA::7}")
+          if [[ -n $INPUT_TAG && -z $REUSE ]]; then
+            tags+=(-t "$IMAGE:$INPUT_TAG")
+          fi
           # A slower run or a rerun of an older commit can finish after a newer one.
           if [[ $GITHUB_REF == refs/heads/main ]]; then
             head=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)

@@ -1,8 +1,8 @@
 name: release
 
 # A release tag builds nothing: the ci run for the same commit on main has
-# already tested it and pushed the multi-arch image as sha-<full commit SHA>. This waits
-# for that run, gives the image its version tag and creates the GitHub release.
+# already tested it and pushed the multi-arch image as sha-<full commit SHA>. Verify
+# that run, give the image its version tag and create the GitHub release.
 on:
   push:
     tags: ["v*"]
@@ -20,18 +20,12 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
     steps:
-      # The commit and the tag are usually pushed together, so the ci run may
-      # still be starting, or running.
-      - name: Wait for ci on main
+      - name: Require successful main CI for the tagged commit
         run: |
-          for _ in $(seq 30); do
-            run=$(gh run list --workflow ci --branch main --event push --commit "$GITHUB_SHA" \
-              --json databaseId --jq '.[0].databaseId')
-            [ -n "$run" ] && break
-            sleep 10
-          done
-          [ -n "$run" ] || { echo "::error::No ci run on main for $GITHUB_SHA; push the commit to main first"; exit 1; }
-          gh run watch "$run" --exit-status --interval 30 > /dev/null
+          [[ $GITHUB_REF_NAME =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 1
+          status=$(gh run list --workflow ci.yml --branch main --event push --commit "$GITHUB_SHA" \
+            --limit 1 --json conclusion --jq '.[0].conclusion')
+          [[ $status == success ]] || { echo "::error::Release requires a successful main run for $GITHUB_SHA. Retry after CI passes."; exit 1; }
 
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
@@ -41,8 +35,12 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
       - name: Tag the image
         run: |
-          docker buildx imagetools create -t "$IMAGE:${GITHUB_REF_NAME#v}" "$IMAGE:sha-$GITHUB_SHA"
-          docker buildx imagetools inspect "$IMAGE:${GITHUB_REF_NAME#v}"
+          target="$IMAGE:${GITHUB_REF_NAME#v}"
+          digest=$(docker buildx imagetools inspect "$IMAGE:sha-$GITHUB_SHA" --format '{{.Manifest.Digest}}')
+          [[ $digest =~ ^sha256:[0-9a-f]{64}$ ]] || exit 1
+          docker buildx imagetools create -t "$target" "$IMAGE@$digest"
+          published=$(docker buildx imagetools inspect "$target" --format '{{.Manifest.Digest}}')
+          [[ $published == "$digest" ]] || { echo "::error::Release digest mismatch"; exit 1; }
 
       - name: GitHub release
         run: |

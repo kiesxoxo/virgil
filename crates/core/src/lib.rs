@@ -6,6 +6,36 @@
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
+/// A single tested image can have multiple tags. Compose supplies the selected
+/// release at startup. Untagged CI builds use the build number baked into the image.
+pub fn version() -> &'static str {
+    static VERSION: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| {
+        std::env::var("VIRGIL_VERSION")
+            .ok()
+            .filter(|s| is_version(s))
+            .or_else(|| std::env::var("VIRGIL_BUILD_VERSION").ok().filter(|s| is_version(s)))
+            .unwrap_or_else(|| env!("CARGO_PKG_VERSION").to_owned())
+    });
+    &VERSION
+}
+
+fn is_version(s: &str) -> bool {
+    let mut parts = s.split('.');
+    parts.clone().count() == 3 && parts.all(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+}
+
+#[test]
+fn release_versions() {
+    assert!(is_version("0.16.3"));
+    for invalid in ["latest", "", "1.2", "1.2.", "1.2.3.4", "1.2.3\n"] {
+        assert!(!is_version(invalid));
+    }
+}
+
+pub fn user_agent() -> String {
+    format!("Virgil/{} ( https://github.com/kiesxoxo/virgil )", version())
+}
+
 /// Name of the built-in source (the library, played through MPD).
 pub const LOCAL_SOURCE: &str = "local";
 

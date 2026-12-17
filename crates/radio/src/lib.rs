@@ -13,7 +13,6 @@ use tokio::sync::{Mutex, mpsc};
 use tracing::warn;
 use virgil_core::{Broadcast, Radio, Station, unix_time};
 
-const USER_AGENT: &str = concat!("Virgil/", env!("CARGO_PKG_VERSION"), " ( https://github.com/kiesxoxo/virgil )");
 const LIVE_URL: &str = "https://www.nts.live/api/v2/live";
 const MIXTAPES_URL: &str = "https://www.nts.live/api/v2/mixtapes";
 /// The live channels: their name in NTS's schedule, Virgil's id, and stream.
@@ -222,7 +221,7 @@ pub struct Nts {
 impl Nts {
     pub fn new() -> anyhow::Result<Self> {
         let http = reqwest::Client::builder()
-            .user_agent(USER_AGENT)
+            .user_agent(virgil_core::user_agent())
             .connect_timeout(Duration::from_secs(8))
             .timeout(Duration::from_secs(15))
             .build()?;

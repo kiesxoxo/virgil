@@ -18,13 +18,11 @@ use std::time::Duration;
 use anyhow::anyhow;
 use serde::de::DeserializeOwned;
 
-const USER_AGENT: &str = concat!("Virgil/", env!("CARGO_PKG_VERSION"), " ( https://github.com/kiesxoxo/virgil )");
-
 /// A client for services on the local network. Lidarr's lookups go out to its metadata server, so
 /// they get a generous timeout.
 fn client() -> anyhow::Result<reqwest::Client> {
     Ok(reqwest::Client::builder()
-        .user_agent(USER_AGENT)
+        .user_agent(virgil_core::user_agent())
         .connect_timeout(Duration::from_secs(5))
         .timeout(Duration::from_secs(45))
         .build()?)

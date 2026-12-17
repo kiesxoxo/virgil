@@ -25,7 +25,7 @@ use crate::app::App;
 use crate::config::Config;
 
 #[derive(Parser)]
-#[command(version, about = "Bit-perfect music player: web UI and API in front of MPD")]
+#[command(version = virgil_core::version(), about = "Bit-perfect music player: web UI and API in front of MPD")]
 struct Cli {
     /// Config file (TOML). Without one, the defaults expect MPD on 127.0.0.1:6600.
     #[arg(short, long, env = "VIRGIL_CONFIG")]

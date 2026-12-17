@@ -31,7 +31,7 @@ pub async fn start(config: &Config) -> Option<(Switch, mpsc::Receiver<Write>)> {
         store: config.data_dir.join("homekit.json"),
         manufacturer: "Virgil".into(),
         model: "Virgil".into(),
-        firmware: env!("CARGO_PKG_VERSION").into(),
+        firmware: virgil_core::version().into(),
     })
     .await;
     started.inspect_err(|e| warn!("{e:#}; carrying on without HomeKit")).ok()
