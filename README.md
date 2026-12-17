@@ -12,7 +12,7 @@ AirPlay 2 (multi-room, no subscription).
 </p>
 
 ```sh
-docker pull ghcr.io/kiesxoxo/virgil:0.16.3
+docker pull ghcr.io/kiesxoxo/virgil:latest
 ```
 
 ```
@@ -203,7 +203,7 @@ embed it.
 ## Install on the Pi with Docker (recommended)
 
 [`ghcr.io/kiesxoxo/virgil`](https://github.com/kiesxoxo/virgil/pkgs/container/virgil) (linux/arm64 and
-linux/amd64) bundles virgild and MPD and is rebuilt by CI on every push to `main`. AirPlay 2 runs next
+linux/amd64) bundles virgild and MPD. The `latest` tag follows successful builds on `main`. AirPlay 2 runs next
 to it in the official [`mikebrady/shairport-sync`](https://hub.docker.com/r/mikebrady/shairport-sync)
 image. [docker/compose.yaml](docker/compose.yaml) wires the two together.
 
@@ -233,6 +233,12 @@ On **Raspberry Pi OS Lite (64-bit)**:
    ```
 
 5. Open `http://<hostname>.local/` on your phone and *Add to Home Screen*.
+
+To pin a [release](https://github.com/kiesxoxo/virgil/releases), set `VIRGIL_VERSION=0.16.3`
+in the Compose project's `.env` file (use the desired version without `v`). The bundled Compose
+file uses this value for both the image tag and the running daemon. Older Compose files need
+both settings from [docker/compose.yaml](docker/compose.yaml). Without a version, CI images
+report their original build number as `0.0.N`. Docker does not pass image tags to the process.
 
 Update with `docker compose pull && docker compose up -d`. If the Pi has no internet access, push
 the image from your computer instead (`scripts/push-image.sh user@pi`), then run
@@ -332,3 +338,14 @@ It takes precedence over `start`. Opening the request line requires a registered
 Each browser sends a random device token in `x-virgil-token` (`?token=` on the WebSocket); that is
 how the request line knows who is who. `POST /api/queue` answers with where the songs landed
 (`{"ids", "position", "ahead"}`). The API has no authentication; keep the Pi on a trusted network.
+
+## Releasing
+
+After CI passes on the current `main` commit, run `scripts/release.sh vX.Y.Z` with Git and
+the authenticated GitHub CLI. This pushes only a tag. Do not bump Cargo or npm versions
+or make a release commit. The release workflow checks that exact commit, copies its
+multi-architecture manifest to the version tag, verifies the digest and creates the GitHub release.
+
+Main pushes with unchanged Docker inputs reuse the previously smoke-tested manifest.
+Run CI manually on `main` to refresh external base images or OS packages. When adding a
+Dockerfile input, include it in the `git ls-tree` list in the CI workflow.
