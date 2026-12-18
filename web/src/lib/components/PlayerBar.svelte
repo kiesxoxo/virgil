@@ -38,7 +38,7 @@
 		{#if hub.external}
 			{@render airplayTile('size-16')}
 			<div class="min-w-0 flex-1 self-center px-3">
-				<div class="wide truncate text-[13px]">AirPlay</div>
+				<div class="truncate text-sm font-bold">AirPlay</div>
 				<div class="truncate text-xs text-muted">Another device is playing here</div>
 			</div>
 			<button type="button" class="press-lit wide shrink-0 bg-fg px-3.5 text-[11px] text-bg uppercase" onclick={() => api.play()}>
@@ -48,7 +48,7 @@
 			<a href="/now" class="touch-menu flex min-w-0 flex-1 items-center">
 				<Cover art={shown?.art} src={shown?.src} class="size-[62px] shrink-0" />
 				<div class="min-w-0 px-3">
-					<div class="wide truncate text-[13px] leading-4">{shown?.title ?? 'Not playing'}</div>
+					<div class="truncate text-sm font-bold leading-4">{shown?.title ?? 'Not playing'}</div>
 					<div class="mt-0.5 truncate text-xs leading-4 text-muted">{shown ? shown.subtitle : 'Pick an album or a station'}</div>
 				</div>
 			</a>
@@ -81,18 +81,18 @@
 </div>
 
 <!-- Desktop: a full-width bar in ruled segments. -->
-<div class="fixed inset-x-0 bottom-0 z-30 hidden h-[72px] grid-cols-[minmax(0,1fr)_minmax(0,38rem)_minmax(0,1fr)] border-t border-line bg-bg lg:grid">
+<div class="fixed inset-x-0 bottom-0 z-30 hidden h-(--desktop-player) grid-cols-[minmax(0,1fr)_min(45vw,38rem)_minmax(0,1fr)] border-t border-line bg-bg lg:grid">
 	<div class="flex min-w-0 items-center">
 		{#if hub.external}
 			{@render airplayTile('size-[70px]')}
 			<div class="min-w-0 px-3">
-				<div class="wide truncate text-[13px]">AirPlay</div>
+				<div class="truncate text-sm font-bold">AirPlay</div>
 				<div class="truncate text-xs text-muted">Another device is playing here</div>
 			</div>
 		{:else if item && shown}
-			<a href="/now" class="shrink-0"><Cover art={shown.art} src={shown.src} class="size-[70px]" /></a>
+			<a href="/now" aria-label="Open now playing" class="shrink-0"><Cover art={shown.art} src={shown.src} class="size-[70px]" /></a>
 			<div class="min-w-0 px-3">
-				<a href="/now" class="wide block truncate text-[13px] leading-4 hover:underline">{shown.title}</a>
+				<a href="/now" class="block truncate text-[15px] font-bold leading-4 hover:underline">{shown.title}</a>
 				{#if item.albumId}
 					<a href="/album/{item.albumId}" class="mt-0.5 block truncate text-xs leading-4 text-muted hover:text-fg">{item.artist} — {item.album}</a>
 				{:else if shown.station}

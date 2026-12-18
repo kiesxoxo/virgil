@@ -26,3 +26,13 @@ export function rowWindow(top: number, viewport: number, rowHeight: number, rows
 export function revealScroll(listTop: number, row: number, rowHeight: number, height: number, viewport: number): number {
 	return Math.max(0, listTop + row * rowHeight + height / 2 - viewport / 2);
 }
+
+/** Mobile covers share edges. On larger grids, share leftover pixels between gaps. */
+export function coverGrid(width: number, kind: 'album' | 'artist' | 'genre') {
+	const gap = width < 768 ? 0 : 22;
+	const minimum = kind === 'artist' ? 138 : kind === 'genre' ? 190 : 164;
+	const columns = Math.max(2, Math.floor((width + gap) / (minimum + gap)));
+	const tile = gap ? Math.floor((width - gap * (columns - 1)) / columns) : width / columns;
+	const step = (width - tile) / (columns - 1);
+	return { columns, tile, x: (index: number) => gap ? Math.round((index % columns) * step) : (index % columns) * tile };
+}

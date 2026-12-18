@@ -2,7 +2,7 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { revealScroll, rowWindow, topRow } from './virtual.ts';
+import { coverGrid, revealScroll, rowWindow, topRow } from './virtual.ts';
 
 test('topRow: in whole rows, below the screen as negative', () => {
 	assert.equal(topRow(0, 100), 0);
@@ -30,4 +30,19 @@ test('revealScroll: the item in the middle of the screen, never above the page',
 	// The list 200 px down; row 10's 160 px picture in the middle of an 800 px screen.
 	assert.equal(revealScroll(200, 10, 230, 160, 800), 200 + 2300 + 80 - 400);
 	assert.equal(revealScroll(200, 0, 230, 160, 800), 0);
+});
+
+test('coverGrid: covers reach both margins and wrap without overlap', () => {
+	for (const width of [288, 358, 375, 639, 640, 767, 768, 939, 1320, 2048]) {
+		for (const kind of ['album', 'artist', 'genre'] as const) {
+			const { columns, tile, x } = coverGrid(width, kind);
+			assert.ok(columns >= 2 && tile > 0);
+			assert.equal(x(columns - 1) + tile, width);
+			assert.equal(x(columns), 0);
+			for (let i = 1; i < columns; i++) {
+				if (width < 768) assert.equal(x(i), i * tile);
+				else assert.ok(x(i) >= x(i - 1) + tile + 22);
+			}
+		}
+	}
 });

@@ -49,47 +49,54 @@
 				<button type="button" class="press wide mt-5 h-14 w-full bg-accent text-[15px] text-accent-fg uppercase" onclick={() => radio.load()}>Try again</button>
 			</div>
 		{:else}
-			<div class="grid grid-cols-2 border-t border-line">
-				<div class="aspect-square border-r border-line bg-surface"></div>
-				<div class="aspect-square bg-surface"></div>
+			<div class="mx-(--gutter) mt-9 grid grid-cols-2 gap-3 md:gap-6">
+				<div class="aspect-square bg-surface sm:aspect-[16/10]"></div>
+				<div class="aspect-square bg-surface sm:aspect-[16/10]"></div>
 			</div>
 		{/if}
 	{:else}
-		<div class="flex h-9 items-center justify-between border-y border-line px-3">
-			<h2 class="label flex items-center gap-1.5 text-[11px] text-accent"><span class="size-1.5 rounded-full bg-accent"></span>Live</h2>
+		<div class="flex h-9 items-center justify-between px-(--gutter)">
+			<h2 class="label flex items-center gap-1.5 text-[11px] text-accent"><span class="size-1.5 bg-accent"></span>Live channels</h2>
 			<a href="https://www.nts.live" target="_blank" rel="noopener" class="label text-[11px] text-muted hover:text-fg">NTS</a>
 		</div>
 		<!-- Side by side even on phones, like the player's two buttons. -->
-		<div class="grid grid-cols-2">
+		<div class="mx-(--gutter) grid grid-cols-2 gap-3 md:gap-6">
 			{#each radio.data.live as station, i (station.id)}
 				{@const show = station.now}
 				{@const progress = radio.progress(station)}
-				<div class="relative flex min-w-0 flex-col odd:rule-r">
+				<div class="relative flex min-w-0 flex-col">
 					<button
 						type="button"
-						class="group relative block aspect-square w-full overflow-hidden bg-surface-2 text-left sm:aspect-[16/10]"
+						class="group relative block aspect-square sleeve w-full bg-surface-2 text-left sm:aspect-[16/10]"
 						aria-label="{on(station) ? 'Stop' : 'Play'} {station.name}{show ? `: ${show.title}` : ''}"
 						onclick={() => tune(station)}
 					>
 						{#if station.art}
-							<img src={station.art} alt="" class="absolute inset-0 size-full object-cover" />
+							<img
+								src={station.art}
+								alt=""
+								class="absolute inset-0 size-full object-cover"
+								onerror={(e) => e.currentTarget.setAttribute('hidden', '')}
+								onload={(e) => e.currentTarget.removeAttribute('hidden')}
+							/>
 						{/if}
 						<span
-							class="wide absolute top-0 left-0 grid size-[4.5rem] place-items-center text-[52px] leading-none sm:size-24 sm:text-[72px] {on(station)
+							class="wide absolute top-0 left-0 grid size-12 place-items-center text-[32px] leading-none sm:size-16 sm:text-[44px] {on(station)
 								? 'bg-accent text-accent-fg'
 								: 'bg-black text-[#f1efe8] group-active:bg-[#f1efe8] group-active:text-black'}"
 						>
 							{i + 1}
 						</span>
-						<span class="absolute top-0 right-0 flex h-8 items-center gap-2 bg-black px-2 text-[#f1efe8]">
-							{#if pending === station.id}<LoaderCircle class="size-4" />{/if}
-							<span class="label flex items-center gap-1.5 text-[10px]"><span class="size-1.5 rounded-full bg-accent"></span>Live</span>
-						</span>
+						{#if pending === station.id || on(station)}
+							<span class="label absolute top-0 right-0 flex h-8 items-center bg-black px-2 text-[10px] text-[#f1efe8]">
+								{#if pending === station.id}<LoaderCircle class="size-4" />{:else}Playing{/if}
+							</span>
+						{/if}
 					</button>
-					<div class="flex flex-1 flex-col border-t border-line px-2.5 pt-2.5 pb-3">
+					<div class="flex flex-1 flex-col py-3">
 						{#if show}
 							<div class="label truncate text-[10px] text-muted">{[show.location, `${hhmm(show.start)}–${hhmm(show.end)}`].filter(Boolean).join(' / ')}</div>
-							<div class="wide mt-1.5 line-clamp-3 text-[13px] leading-[1.15] [overflow-wrap:anywhere] sm:text-lg">{show.title}</div>
+							<div class="mt-1.5 line-clamp-3 text-base leading-tight font-bold [overflow-wrap:anywhere] sm:text-lg">{show.title}</div>
 							{#if progress !== null}
 								<div class="mt-auto pt-2.5">
 									<div class="h-2 overflow-hidden border border-accent">
@@ -102,7 +109,7 @@
 						{/if}
 					</div>
 					{#if station.next}
-						<p class="truncate border-t border-line px-2.5 py-2 text-xs text-muted">
+						<p class="truncate py-1 text-xs text-muted">
 							<span class="label text-[10px] text-fg">Next {hhmm(station.next.start)}</span>&ensp;{station.next.title}
 						</p>
 					{/if}
@@ -110,15 +117,14 @@
 			{/each}
 		</div>
 
-		<h2 class="label flex h-9 items-center border-y border-line px-3 text-[11px] text-muted">Infinite Mixtapes</h2>
-		<!-- A step sequencer's matrix: the keys butt up, and the one playing is lit. -->
-		<ul class="grid grid-cols-4 sm:grid-cols-8">
-			{#each radio.data.mixtapes as station, i (station.id)}
+		<h2 class="label mt-4 flex h-10 items-center border-t border-line px-(--gutter) text-[11px] text-muted">Infinite Mixtapes</h2>
+		<ul class="mx-(--gutter) grid grid-cols-4 gap-1.5 sm:grid-cols-8 md:gap-3">
+			{#each radio.data.mixtapes as station (station.id)}
 				{@const active = on(station)}
-				<li class="relative border-b border-line {(i + 1) % 8 ? ((i + 1) % 4 ? 'rule-r' : 'sm:rule-r') : ''}">
+				<li>
 					<button
 						type="button"
-						class="flex aspect-square w-full flex-col items-center justify-between px-1 pt-2.5 pb-1.5 text-center {active ? 'press bg-accent text-accent-fg' : 'press'}"
+						class="press flex aspect-square border border-line min-h-20 w-full flex-col items-center justify-between px-1 pt-2.5 pb-1.5 text-center {active ? 'bg-accent text-accent-fg' : 'bg-surface hover:bg-surface-2'}"
 						title={station.tagline}
 						aria-label="{on(station) ? 'Stop' : 'Play'} {station.name}"
 						onclick={() => tune(station)}
@@ -138,7 +144,7 @@
 			{/each}
 		</ul>
 
-		<p class="label px-3 py-4 text-[10px] text-muted">
+		<p class="label px-(--gutter) py-4 text-[10px] text-muted">
 			Live radio and Infinite Mixtapes from <a href="https://www.nts.live" target="_blank" rel="noopener" class="underline hover:text-fg">NTS</a>
 		</p>
 	{/if}

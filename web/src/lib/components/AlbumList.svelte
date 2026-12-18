@@ -37,7 +37,7 @@
 
 	let rowHeight = $derived(art ? 56 : wide ? 40 : 52);
 	let visible = $derived(list.ready ? albums.slice(list.first, list.last) : []);
-	let playingAlbum = $derived(hub.current?.albumId ?? null);
+	let playingAlbum = $derived(!hub.external && hub.current?.albumId ? library.versions(hub.current.albumId)[0]?.id : null);
 </script>
 
 {#snippet versionsTag(album: Album)}
@@ -85,7 +85,7 @@
 				{#if wide}
 					<span role="cell" class="flex min-w-0 items-center gap-2 {playing ? 'text-accent' : ''}">
 						{#if playing}<Equalizer playing={hub.playing} />{/if}
-						<span class="wide truncate text-[13px]">{album.title}</span>
+						<span class="font-semibold truncate text-[14px]">{album.title}</span>
 						{@render versionsTag(album)}
 					</span>
 					<span role="cell" class="truncate text-[13px] text-muted">{album.artist}</span>
@@ -98,7 +98,7 @@
 					<span role="cell" class="min-w-0 flex-1">
 						<span class="flex items-center gap-2 {playing ? 'text-accent' : ''}">
 							{#if playing}<Equalizer playing={hub.playing} />{/if}
-							<span class="wide truncate text-[13px] leading-[18px]">{album.title}</span>
+							<span class="font-semibold truncate text-[14px] leading-[18px]">{album.title}</span>
 							{@render versionsTag(album)}
 						</span>
 						<span class="block truncate text-xs leading-4 text-muted">{album.artist}</span>

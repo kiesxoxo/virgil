@@ -41,6 +41,7 @@
 			bind:this={input}
 			bind:value={search.query}
 			type="search"
+			aria-label={placeholder}
 			enterkeyhint="search"
 			{placeholder}
 			autocomplete="off"

@@ -97,10 +97,10 @@
 			() => queueHeader(item)
 		)}
 	>
-		<button type="button" class="flex min-w-0 flex-1 items-center gap-3 text-left press" onclick={() => api.playItem(item.id)}>
-			<Cover art={shown.art} src={shown.src} class="size-14 shrink-0" />
+		<button type="button" class="flex min-w-0 flex-1 items-center gap-3 py-1.5 text-left press" onclick={() => api.playItem(item.id)}>
+			<Cover art={shown.art} src={shown.src} class="ml-3 size-11 shrink-0" />
 			<span class="min-w-0 flex-1">
-				<span class="wide block truncate text-[13px] leading-[18px]">{shown.title}</span>
+				<span class="font-semibold block truncate text-[14px] leading-[18px]">{shown.title}</span>
 				<span class="block truncate text-xs leading-4 text-muted">{subtitle(item)}</span>
 			</span>
 			{#if isStream(item.uri)}
@@ -128,68 +128,71 @@
 {/snippet}
 
 <div class="pt-safe">
-	<Masthead word="QUEUE" />
+	<Masthead word="QUEUE" count={items.length} />
 
-	{#if items.length === 0}
-		<div class="border-t border-line px-3 pt-8">
-			<h2 class="wide text-2xl">Nothing queued</h2>
-			<p class="mt-2 text-sm text-muted">Play an album, or add songs with “Play next”.</p>
-			<a href="/" class="press wide mt-5 flex h-14 items-center justify-center bg-accent text-[15px] text-accent-fg uppercase">Browse albums</a>
-		</div>
-	{:else}
-		<div class="flex h-11 items-stretch border-y border-line bg-bg max-md:fixed max-md:inset-x-0 max-md:z-20 max-md:above-player max-md:border-b-0">
-			<p class="label flex min-w-0 flex-1 items-center px-3 text-[10.5px] whitespace-nowrap text-muted">
-				{cur >= 0 ? `${upNext.length} up next` : plural(items.length, 'song')}{#if remaining > 0}&nbsp;/ {span(remaining)}{/if}
-			</p>
-			<button
-				type="button"
-				class="label border-l border-line px-3 text-[10.5px] whitespace-nowrap {hub.player.consume ? 'press-lit bg-fg text-bg' : 'press text-muted'}"
-				aria-pressed={hub.player.consume}
-				title="Remove songs from the queue once played"
-				onclick={() => api.modes({ consume: !hub.player.consume })}
-			>
-				Auto-remove
-			</button>
-			<button
-				type="button"
-				class="label border-l border-line px-3 text-[10.5px] whitespace-nowrap {clearing.armed ? 'press bg-accent text-accent-fg' : 'press text-muted'}"
-				title={hub.current ? 'Remove everything except the song that is playing' : 'Remove everything'}
-				onclick={() => clearing.press(clear)}
-			>
-				{clearing.armed ? 'Confirm' : 'Clear'}
-			</button>
-		</div>
+	<div class="md:mx-(--gutter)">
 
-		{#if hub.current}
-			{@const item = hub.current}
-			{@const shown = radio.show(item)}
-			<h2 class="label flex h-9 items-center border-b border-line px-3 text-[11px] text-accent">Now playing</h2>
-			<a href="/now" class="flex items-center gap-3 border-b border-line pr-3">
-				<Cover art={shown.art} src={shown.src} class="size-20 shrink-0" />
-				<span class="min-w-0 flex-1">
-					<span class="wide line-clamp-2 text-[15px] leading-[18px]">{shown.title}</span>
-					<span class="mt-0.5 block truncate text-xs leading-4 text-muted">{subtitle(item)}</span>
-				</span>
-				<Equalizer playing={hub.playing} class="text-accent" />
-			</a>
+		{#if items.length === 0}
+			<div class="border-t border-line px-3 pt-8">
+				<h2 class="wide text-2xl">Nothing queued</h2>
+				<p class="mt-2 text-sm text-muted">Play an album, or add songs with “Play next”.</p>
+				<a href="/" class="press wide mt-5 flex h-14 items-center justify-center bg-accent text-[15px] text-accent-fg uppercase">Browse albums</a>
+			</div>
+		{:else}
+			<div class="flex h-11 items-stretch border-y border-line bg-bg max-md:fixed max-md:inset-x-0 max-md:z-20 max-md:above-player max-md:border-b-0">
+				<p class="label flex min-w-0 flex-1 items-center px-3 text-[10.5px] whitespace-nowrap text-muted">
+					{cur >= 0 ? `${upNext.length} up next` : plural(items.length, 'song')}{#if remaining > 0}&nbsp;/ {span(remaining)}{/if}
+				</p>
+				<button
+					type="button"
+					class="label border-l border-line px-3 text-[10.5px] whitespace-nowrap {hub.player.consume ? 'press-lit bg-fg text-bg' : 'press text-muted'}"
+					aria-pressed={hub.player.consume}
+					title="Remove songs from the queue once played"
+					onclick={() => api.modes({ consume: !hub.player.consume })}
+				>
+					Auto-remove
+				</button>
+				<button
+					type="button"
+					class="label border-l border-line px-3 text-[10.5px] whitespace-nowrap {clearing.armed ? 'press bg-accent text-accent-fg' : 'press text-muted'}"
+					title={hub.current ? 'Remove everything except the song that is playing' : 'Remove everything'}
+					onclick={() => clearing.press(clear)}
+				>
+					{clearing.armed ? 'Confirm' : 'Clear'}
+				</button>
+			</div>
+
+			{#if hub.current}
+				{@const item = hub.current}
+				{@const shown = radio.show(item)}
+				<h2 class="label flex h-9 items-center border-b border-line bg-surface px-3 text-[11px] text-accent">Now playing</h2>
+				<a href="/now" class="flex items-center gap-3 border-b border-line bg-surface px-3 py-2 hover:bg-surface-2">
+					<Cover art={shown.art} src={shown.src} class="size-16 shrink-0" />
+					<span class="min-w-0 flex-1">
+						<span class="font-bold line-clamp-2 text-[16px] leading-[18px]">{shown.title}</span>
+						<span class="mt-0.5 block truncate text-xs leading-4 text-muted">{subtitle(item)}</span>
+					</span>
+					<Equalizer playing={hub.playing} class="text-accent" />
+				</a>
+			{/if}
+
+			{#if upNext.length}
+				<h2 class="label flex h-9 items-center border-b border-line px-3 text-[11px] text-muted">{cur >= 0 ? 'Up next' : 'Queue'}</h2>
+				<ul>
+					{#each upNext as item, k (item.id)}
+						{@render row(item, false, k)}
+					{/each}
+				</ul>
+			{/if}
+
+			{#if played.length}
+				<h2 class="label flex h-9 items-center border-b border-line px-3 text-[11px] text-muted">Played</h2>
+				<ul>
+					{#each played as item (item.id)}
+						{@render row(item, true)}
+					{/each}
+				</ul>
+			{/if}
 		{/if}
-
-		{#if upNext.length}
-			<h2 class="label flex h-9 items-center border-b border-line px-3 text-[11px] text-muted">{cur >= 0 ? 'Up next' : 'Queue'}</h2>
-			<ul>
-				{#each upNext as item, k (item.id)}
-					{@render row(item, false, k)}
-				{/each}
-			</ul>
-		{/if}
-
-		{#if played.length}
-			<h2 class="label flex h-9 items-center border-b border-line px-3 text-[11px] text-muted">Played</h2>
-			<ul>
-				{#each played as item (item.id)}
-					{@render row(item, true)}
-				{/each}
-			</ul>
-		{/if}
-	{/if}
+	</div>
 </div>

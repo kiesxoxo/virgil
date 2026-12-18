@@ -79,15 +79,15 @@
 <div class="pt-safe mx-auto max-w-7xl">
 	<Masthead word="SETTINGS" />
 
-	<div class="grid grid-cols-1 items-start md:grid-cols-2 md:gap-4 md:px-3 md:pb-6 xl:gap-6">
+	<div class="grid grid-cols-1 items-start md:grid-cols-2 md:gap-4 md:px-(--gutter) md:pb-6 xl:gap-6">
 		<div class="grid min-w-0 grid-cols-1 md:gap-4 xl:gap-6">
-			<section class="border-line md:border">
+			<section class="border-line md:overflow-hidden md:border">
 				{@render heading('Appearance', Contrast)}
 				<div class="grid h-14 grid-cols-3 md:h-16">
 					{#each modes as mode (mode.id)}
 						<button
 							type="button"
-							class="wide flex items-center justify-center gap-2 border-l border-line text-xs uppercase first:border-l-0 {theme.mode === mode.id ? 'press-lit bg-fg text-bg' : 'press text-muted hover:bg-surface hover:text-fg'}"
+							class="flex items-center justify-center gap-2 border-l border-line text-sm font-semibold first:border-l-0 {theme.mode === mode.id ? 'press-lit bg-fg text-bg' : 'press text-muted hover:bg-surface hover:text-fg'}"
 							aria-pressed={theme.mode === mode.id}
 							onclick={() => theme.set(mode.id)}
 						>
@@ -98,7 +98,7 @@
 				</div>
 			</section>
 
-			<section class="border-line md:border">
+			<section class="border-line md:overflow-hidden md:border">
 				{@render heading('Output', AudioLines)}
 				{#if outputs.length > 1 || newCards.length}
 					<div class="divide-y divide-line border-b border-line" role="radiogroup" aria-label="Output device">
@@ -112,7 +112,7 @@
 								onclick={() => !output.enabled && selectOutput(output.id)}
 							>
 								<span class="min-w-0">
-									<span class="wide block truncate text-[13px] leading-[18px]">{output.label}</span>
+									<span class="block truncate text-[15px] font-semibold leading-[18px]">{output.label}</span>
 									{#if output.label !== output.name}
 										<span class="block truncate text-xs leading-4 text-muted">{output.name}</span>
 									{/if}
@@ -145,14 +145,14 @@
 				<div class="flex min-h-11 flex-wrap items-center justify-between gap-2 border-t border-line px-3 py-2">
 					<span class="label text-[11px] text-muted">Playback engine</span>
 					<span class="label flex items-center gap-1.5 text-[10px] {hub.player.online ? 'text-good' : 'text-warn'}">
-						<span class="size-1.5 rounded-full bg-current"></span>
+						<span class="size-1.5 bg-current"></span>
 						{hub.player.online ? 'MPD connected' : 'MPD unreachable'}
 					</span>
 				</div>
 			</section>
 
 			{#if airplay}
-				<section class="border-line md:border">
+				<section class="border-line md:overflow-hidden md:border">
 					{@render heading('AirPlay', Airplay)}
 					<div class="px-3 py-2.5">
 						<div class="text-sm font-medium">{hub.external ? 'Streaming now' : 'Ready'}</div>
@@ -165,7 +165,7 @@
 			{/if}
 		</div>
 		<div class="grid min-w-0 grid-cols-1 md:gap-4 xl:gap-6">
-			<section class="border-line md:border">
+			<section class="border-line md:overflow-hidden md:border">
 				{@render heading('Library', Library)}
 				<div class="flex items-stretch border-b border-line">
 					<div class="min-w-0 flex-1 px-3 py-2.5">
@@ -205,7 +205,7 @@
 			</section>
 
 			{#if homekit}
-				<section class="border-line md:border">
+				<section class="border-line md:overflow-hidden md:border">
 					{@render heading('Apple Home', House)}
 					<div class="px-3 py-2.5">
 						{#if homekit.paired}
@@ -251,7 +251,7 @@
 			{/if}
 
 			{#if hub.downloads}
-				<section class="border-line md:border">
+				<section class="border-line md:overflow-hidden md:border">
 					{@render heading('Downloads', Download)}
 					<DownloadsPanel />
 				</section>

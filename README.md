@@ -7,7 +7,7 @@ AirPlay 2 (multi-room, no subscription).
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/phones-dark.png">
-    <img src="docs/screenshots/phones-light.png" alt="Virgil’s Deck layout on a phone showing the album grid, Tuner, Queue and Now Playing">
+    <img src="docs/screenshots/phones-light.png" alt="Virgil’s Deck layout on a phone showing the album grid, album details, Queue and Now Playing">
   </picture>
 </p>
 

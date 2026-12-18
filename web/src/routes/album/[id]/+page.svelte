@@ -167,7 +167,7 @@
 			</nav>
 		</div>
 
-		<div class="md:grid md:grid-cols-[minmax(0,26rem)_minmax(0,1fr)] lg:grid-cols-[minmax(0,32rem)_minmax(0,1fr)]">
+		<div class="md:grid md:grid-cols-[max(20rem,min(45%,30rem,55dvh))_minmax(0,1fr)]">
 			<header class="top-safe md:sticky md:self-start md:border-r md:border-line">
 				<!-- The cover goes back. -->
 				<button type="button" class="block w-full cursor-pointer" aria-label="Back" title="Back" onclick={() => goBack('/')}>
@@ -363,7 +363,7 @@
 				<!-- No track number tag: blank rather than a position, so the gap shows. -->
 			</span>
 			<span class="min-w-0">
-				<span class="wide block text-[13px] leading-[17px] {current ? 'text-accent' : ''}">{track.title}</span>
+				<span class="block text-[15px] leading-5 font-semibold [overflow-wrap:anywhere] {current ? 'text-accent' : ''}">{track.title}</span>
 				{#if album && track.artist && track.artist !== album.artist}
 					<span class="mt-0.5 block truncate text-xs text-muted">{track.artist}</span>
 				{/if}

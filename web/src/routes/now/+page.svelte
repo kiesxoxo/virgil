@@ -141,7 +141,7 @@
 									<button type="button" class="press flex w-full items-center gap-3 pr-3 text-left" onclick={() => api.playItem(next.id)}>
 										<Cover art={shownNext.art} src={shownNext.src} class="size-14 shrink-0" />
 										<span class="min-w-0">
-											<span class="wide block truncate text-[13px] leading-[18px]">{shownNext.title}</span>
+											<span class="font-semibold block truncate text-[14px] leading-[18px]">{shownNext.title}</span>
 											<span class="block truncate text-xs leading-4 text-muted">{shownNext.subtitle}</span>
 										</span>
 									</button>
@@ -154,16 +154,14 @@
 
 			{#if !hub.external}
 				<div class="pb-safe sticky bottom-0 mt-auto border-t border-line bg-bg md:static md:order-2 md:mt-0" bind:clientHeight={controlsHeight}>
-					<div class="px-3 pt-1 pb-3">
+					<div class="px-4 pt-1 pb-3">
 						{#if stream}
 							<OnAir {station} />
 						{:else}
 							<Scrubber value={hub.elapsed} max={hub.player.duration} disabled={!item} onseek={(s) => hub.seek(s)} />
 						{/if}
 					</div>
-					<div class="border-t border-line">
-						<Transport size="lg" />
-					</div>
+					<div class="border-t border-line"><Transport size="lg" /></div>
 					<header class="hidden h-12 grid-cols-[56px_minmax(0,1fr)_56px] border-t border-line max-md:grid">
 						{@render head()}
 					</header>

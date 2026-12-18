@@ -32,14 +32,15 @@
 
 /* Semantic colour tokens: components use bg-surface, text-muted… and get both themes for free. */
 :root {
-	--bg: #eceae4;
-	--surface: #e0ded7;
-	--surface-2: #d2d0c8;
-	--line: #0a0a0a;
-	--fg: #0a0a0a;
-	--muted: #55544f;
+	--bg: #f8f7f3;
+	--surface: #efeee8;
+	--surface-2: #e2e1da;
+	--line: #242420;
+	--fg: #191916;
+	--muted: #62625c;
 	--faint: #86847c;
-	--accent: #e63600;
+	--accent: #ff511b;
+	--accent-text: #bb3505;
 	--accent-fg: #000000;
 	--good: #0f7a35;
 	--warn: #9a4a00;
@@ -61,14 +62,15 @@
 }
 
 .dark {
-	--bg: #000000;
-	--surface: #141412;
-	--surface-2: #232320;
-	--line: #4a4a47;
+	--bg: #111210;
+	--surface: #1c1d1b;
+	--surface-2: #323330;
+	--line: #545450;
 	--fg: #f1efe8;
-	--muted: #98968e;
+	--muted: #adada6;
 	--faint: #6e6d66;
-	--accent: #ff3d00;
+	--accent: #ff571f;
+	--accent-text: #ff7547;
 	--accent-fg: #000000;
 	--good: #4ade80;
 	--warn: #fbbf24;
@@ -78,7 +80,11 @@
 :root {
 	--nav-h: 3.5rem;
 	--controls-h: 0px;
-	--libbar: 85px;
+	--libbar: 60px;
+	--masthead: 88px;
+	--gutter: clamp(24px, 2.5vw, 48px);
+	--sidebar: 14rem;
+	--desktop-player: 72px;
 	--now-head: 3rem;
 }
 
@@ -86,7 +92,9 @@
 @media (width < 48rem) {
 	:root {
 		--controls-h: 56px;
-		--libbar: 44px;
+		--libbar: 46px;
+		--masthead: 66px;
+		--gutter: 16px;
 		--now-head: 0px;
 	}
 }
@@ -107,7 +115,7 @@
 	--font-sans: 'Inter Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
 	--font-wide: 'Virgil Wide', 'Hiragino Sans', 'Arial Black', ui-sans-serif, system-ui, sans-serif;
 	--font-mono: 'Virgil Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
-	--default-border-width: 1.5px;
+	--default-border-width: 1px;
 }
 
 @layer base {
@@ -180,7 +188,7 @@ nav a {
 	bottom: calc(var(--nav-h) + 4rem + env(safe-area-inset-bottom));
 }
 
-/* The display type: titles, tabs and keys. */
+/* Display type for titles and playback keys. */
 @utility wide {
 	font-family: var(--font-wide);
 	font-weight: 900;
@@ -194,15 +202,23 @@ nav a {
 	text-transform: uppercase;
 }
 
-/* A vertical rule between grid cells, lying over the cover's edge so that it doesn't narrow it. */
-@utility rule-r {
-	&::after {
-		content: '';
-		position: absolute;
-		inset: 0 0 0 auto;
-		width: 1.5px;
-		background: var(--line);
-		pointer-events: none;
+/* The orange used for text needs more contrast than the playback keys. */
+@layer utilities {
+	.text-accent {
+		color: var(--accent-text);
+	}
+}
+
+/* Keep desktop search in reach when browsing deep in the collection. */
+@media (width >= 64rem) and (height >= 42rem) {
+	.library-heading {
+		position: sticky;
+		top: 0;
+		z-index: 20;
+		background: var(--bg);
+	}
+	.library-bar {
+		top: calc(var(--top) + var(--masthead));
 	}
 }
 
@@ -220,4 +236,34 @@ nav a {
 		background: var(--bg);
 		color: var(--fg);
 	}
+}
+
+@utility gallery {
+	margin-inline: var(--gutter);
+	margin-top: 20px;
+	@media (width < 48rem) {
+		margin: 0;
+	}
+}
+
+@utility sleeve {
+	overflow: hidden;
+}
+
+@media (width < 48rem) {
+	.gallery > * {
+		border-bottom: 1px solid var(--line);
+	}
+	.gallery > *::after {
+		content: '';
+		position: absolute;
+		inset: 0 0 0 auto;
+		width: 1px;
+		background: var(--line);
+		pointer-events: none;
+	}
+}
+
+@utility record-title {
+	@apply line-clamp-2 text-[15px] leading-[18px] font-bold tracking-[-0.025em] [overflow-wrap:anywhere];
 }

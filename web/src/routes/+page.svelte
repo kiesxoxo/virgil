@@ -8,8 +8,8 @@
 	import Equalizer from '#lib/components/Equalizer.svelte';
 	import GroupArt from '#lib/components/GroupArt.svelte';
 	import LibraryBar from '#lib/components/LibraryBar.svelte';
+	import LibraryPlaceholder from '#lib/components/LibraryPlaceholder.svelte';
 	import Masthead from '#lib/components/Masthead.svelte';
-	import SortWord from '#lib/components/SortWord.svelte';
 	import ViewToggle from '#lib/components/ViewToggle.svelte';
 	import { trackHeader, trackItems } from '#lib/actions.ts';
 	import { api } from '#lib/api.ts';
@@ -29,12 +29,6 @@
 		desc: boolean;
 	}
 
-	const chips: { key: SortKey; label: string }[] = [
-		{ key: 'artist', label: 'Artist' },
-		{ key: 'title', label: 'Title' },
-		{ key: 'year', label: 'Year' },
-		{ key: 'recent', label: 'Added' }
-	];
 	const columns: { key: SortKey; label: string; numeric?: boolean }[] = [
 		{ key: 'title', label: 'Title' },
 		{ key: 'artist', label: 'Artist' },
@@ -44,6 +38,7 @@
 		{ key: 'length', label: 'Length', numeric: true },
 		{ key: 'quality', label: 'Quality', numeric: true }
 	];
+	const sortOptions: { key: SortKey; label: string }[] = [...columns, { key: 'recent', label: 'Added' }];
 	/** Direction a key starts in: names A→Z, numbers biggest/newest first. */
 	const startsDesc: Record<SortKey, boolean> = {
 		artist: false,
@@ -66,10 +61,10 @@
 	/** The album in the middle of the screen as the view last changed: the next view opens on it. */
 	let reveal = $state<string | null>(null);
 
-	/** The album at the middle of the screen, or just above or below it where that falls in a gap. */
+	/** The album at the middle of the screen, or just beside it where that falls in a gap. */
 	function centredAlbum(): string | null {
-		for (const dy of [0, -80, 80, -160, 160]) {
-			const tile = document.elementFromPoint(innerWidth / 2, innerHeight / 2 + dy)?.closest<HTMLElement>('[data-album]');
+		for (const dx of [0, -24, 24]) {
+			const tile = document.elementFromPoint(innerWidth / 2 + dx, innerHeight / 2)?.closest<HTMLElement>('[data-album]');
 			if (tile) return tile.dataset.album ?? null;
 		}
 		return null;
@@ -77,11 +72,11 @@
 
 	let masthead: HTMLElement;
 
-	// The next view opens on the album in the middle of this one. Between the grid and the list, with
-	// the masthead still in sight, the page stays where it is: at the top is where the eye was anyway.
+	// The next view opens on the album in the middle of this one. Between the grid and the list, when
+	// still near the start, the page stays where it is: at the top is where the eye was anyway.
 	function switchView(next: AlbumView) {
 		if (next === view) return;
-		const stay = view !== 'tuner' && next !== 'tuner' && masthead.getBoundingClientRect().bottom > 0;
+		const stay = view !== 'tuner' && next !== 'tuner' && scrollY < masthead.offsetHeight;
 		reveal = stay ? null : centredAlbum();
 		view = next;
 	}
@@ -159,18 +154,13 @@
 
 <svelte:head><title>Albums · Virgil</title></svelte:head>
 
-<div class="pt-safe" bind:this={masthead}>
-	<Masthead word="ALBUMS" />
+<div class="library-heading pt-safe" bind:this={masthead}>
+	<Masthead word="ALBUMS" placeholder="Search albums, artists, songs" count={library.loaded ? filtered.length : null} />
 </div>
 
-<LibraryBar placeholder="Albums, artists, songs" count={library.loaded ? filtered.length : null}>
+<LibraryBar options={sortOptions} {sort} onsort={sortBy}>
 	{#snippet controls()}
 		<ViewToggle bind:view={() => view, switchView} bind:art={listArt} tuner />
-	{/snippet}
-	{#snippet order()}
-		{#each chips as chip (chip.key)}
-			<SortWord label={chip.label} active={sort.key === chip.key} desc={sort.desc} onclick={() => sortBy(chip.key)} />
-		{/each}
 	{/snippet}
 	{#snippet heads()}
 		{#if view === 'list' && wide && library.albums.length}
@@ -189,7 +179,7 @@
 						<a href="/artist/{encodeURIComponent(group.name)}" class="press flex items-center gap-3 pr-3">
 							<GroupArt {group} kind="artist" class="size-14 shrink-0" />
 							<span class="min-w-0 flex-1">
-								<span class="wide block truncate text-[13px] leading-[18px]">{group.name}</span>
+								<span class="font-semibold block truncate text-[14px] leading-[18px]">{group.name}</span>
 								<span class="block truncate text-xs leading-4 text-muted">{plural(group.albums.length, 'album')}</span>
 							</span>
 						</a>
@@ -215,7 +205,7 @@
 						<button type="button" class="press flex w-full items-center gap-3 pr-3 text-left" onclick={() => queue.playAlbum(hit.albumId, hit.track.uri)}>
 							<Cover art={hit.art} class="size-14 shrink-0" />
 							<div class="min-w-0 flex-1">
-								<div class="wide truncate text-[13px] leading-[18px] {current ? 'text-accent' : ''}">{hit.track.title}</div>
+								<div class="font-semibold truncate text-[14px] leading-[18px] {current ? 'text-accent' : ''}">{hit.track.title}</div>
 								<div class="truncate text-xs leading-4 text-muted">{hit.track.artist} · {hit.albumTitle}</div>
 							</div>
 							{#if current}
@@ -231,16 +221,9 @@
 	{/if}
 
 	{#if !library.loaded}
-		<div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6">
-			{#each { length: 12 } as _, i (i)}
-				<div class="border-r border-b border-line">
-					<div class="aspect-square bg-surface"></div>
-					<div class="h-[72px]"></div>
-				</div>
-			{/each}
-		</div>
+		<LibraryPlaceholder kind="album" />
 	{:else if library.albums.length === 0}
-		<div class="px-3 pt-8">
+		<div class="px-(--gutter) pt-8">
 			<h2 class="wide text-2xl">Your library is empty</h2>
 			<p class="mt-2 text-sm text-muted">
 				Point MPD's <code class="font-mono">music_directory</code> at your music, then rescan from

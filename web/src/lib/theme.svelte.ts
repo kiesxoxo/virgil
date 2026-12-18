@@ -36,7 +36,7 @@ class Theme {
 		const root = document.documentElement;
 		root.classList.toggle('dark', dark);
 		root.style.colorScheme = dark ? 'dark' : 'light';
-		document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#000000' : '#eceae4');
+		document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#111210' : '#f8f7f3');
 	}
 }
 

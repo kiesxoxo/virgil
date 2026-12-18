@@ -13,9 +13,25 @@
 </script>
 
 <script lang="ts">
-	let { word }: { word: keyof typeof words } = $props();
+	import SearchField from './SearchField.svelte';
+
+	let { word, count = null, placeholder }: {
+		word: keyof typeof words;
+		count?: number | null;
+		placeholder?: string;
+	} = $props();
 </script>
 
-<h1 class="px-3 pt-3 pb-2.5" aria-label={word[0] + word.slice(1).toLowerCase()}>
-	<svg viewBox={words[word].box} preserveAspectRatio="none" class="block aspect-[9/1] w-full overflow-visible fill-current lg:max-w-[56rem]" aria-hidden="true"><path d={words[word].d} /></svg>
-</h1>
+<header class="flex h-(--masthead) items-center gap-3 px-(--gutter) md:gap-5">
+	<h1 class="min-w-0" aria-label={word[0] + word.slice(1).toLowerCase()}>
+		<svg viewBox={words[word].box} class="block h-7 w-auto max-w-full overflow-visible fill-current md:h-10" aria-hidden="true">
+			<path d={words[word].d} />
+		</svg>
+	</h1>
+	{#if count !== null}
+		<span class="label text-xs text-muted md:text-sm">{count.toLocaleString()}</span>
+	{/if}
+	{#if placeholder}
+		<SearchField {placeholder} />
+	{/if}
+</header>
