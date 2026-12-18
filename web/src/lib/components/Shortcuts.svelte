@@ -10,7 +10,7 @@
 	// A few keyboard shortcuts, and a cheat sheet while Ctrl is held on its own.
 	const shortcuts: { keys: string[]; label: string }[] = [
 		{ keys: ['/'], label: 'Search' },
-		{ keys: ['Space'], label: 'Play / pause' },
+		{ keys: ['Space'], label: 'Play / pause / stop radio' },
 		{ keys: ['N'], label: 'Next track' },
 		{ keys: ['P'], label: 'Previous track' },
 		{ keys: ['Q'], label: 'Queue' },

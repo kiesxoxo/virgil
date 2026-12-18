@@ -55,11 +55,11 @@
 			<button
 				type="button"
 				class="press grid w-14 shrink-0 place-items-center border-l border-line disabled:text-faint"
-				aria-label={hub.playing ? 'Pause' : 'Play'}
+				aria-label={hub.playbackLabel}
 				disabled={!item}
 				onclick={() => hub.toggle()}
 			>
-				<Glyph name={hub.playing ? 'pause' : 'play'} class="size-6" />
+				<Glyph name={hub.playbackAction} class="size-6" />
 			</button>
 			<button
 				type="button"

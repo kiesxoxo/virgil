@@ -7,13 +7,13 @@
 </script>
 
 {#if !downloads.jobs.length}
-	<p class="border-b border-line px-3 py-2.5 text-[13px] text-muted">
+	<p class="border-b border-line last:border-b-0 px-3 py-2.5 text-[13px] text-muted">
 		Request whole albums through Lidarr from search results, artist pages or albums with missing tracks.
 	</p>
 {/if}
 {#each downloads.jobs as job (job.id)}
 	{@const done = finished(job)}
-	<div class="flex items-stretch border-b border-line">
+	<div class="flex items-stretch border-b border-line last:border-b-0">
 		<Cover art={null} src={job.cover} class="w-14 shrink-0 self-stretch" />
 		<div class="min-w-0 flex-1 px-3 py-2">
 			<div class="truncate text-sm font-medium">{job.title}</div>

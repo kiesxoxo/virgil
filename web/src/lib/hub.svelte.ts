@@ -1,3 +1,4 @@
+import { isStream } from './radio.svelte.ts';
 import { api } from './api.ts';
 import type { Downloads } from './types/Downloads.ts';
 import type { HomekitStatus } from './types/HomekitStatus.ts';
@@ -183,9 +184,17 @@ class Hub {
 
 	// Transport, applied optimistically; the next server event confirms or corrects.
 
+	playbackAction = $derived<PlayerState['state']>(
+		this.external || !this.playing ? 'play' : this.current && isStream(this.current.uri) ? 'stop' : 'pause'
+	);
+
+	playbackLabel = $derived({ play: 'Play', pause: 'Pause', stop: 'Stop' }[this.playbackAction]);
+
 	toggle() {
 		if (this.external || this.player.state === 'stop') return api.play();
-		this.#setPlayer({ ...this.player, elapsed: this.elapsed, state: this.playing ? 'pause' : 'play' });
+		const state = this.playbackAction;
+		this.#setPlayer({ ...this.player, elapsed: state === 'stop' ? 0 : this.elapsed, state });
+		if (state === 'stop') return api.stop();
 		return api.toggle();
 	}
 

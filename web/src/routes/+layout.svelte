@@ -84,17 +84,18 @@
 </script>
 
 {#if !fullscreen}
-	<aside class="pt-safe fixed inset-y-0 left-0 z-20 hidden w-60 flex-col border-r border-line pb-[72px] lg:flex">
+	<aside class="pt-safe fixed inset-y-0 left-0 z-20 hidden w-60 flex-col overflow-y-auto border-r border-line pb-[72px] lg:flex">
 		<a href="/" class="block border-b border-line p-3"><Logotype class="w-full" /></a>
 		<nav class="flex flex-col">
 			{#each nav as item (item.href)}
 				{@const active = item.active(routeId)}
 				<a
 					href={item.href}
-					class="wide flex h-11 items-center border-b border-line px-3 text-[13px] uppercase {active ? 'bg-fg text-bg' : 'press text-muted hover:text-fg'}"
+					class="wide flex h-11 items-center border-b border-line px-3 text-[13px] uppercase {active ? 'bg-fg text-bg' : 'press text-muted hover:bg-surface hover:text-fg'}"
 					aria-current={active ? 'page' : undefined}
 				>
 					{item.label}
+					{#if active}<span class="ml-auto size-2 bg-accent" aria-hidden="true"></span>{/if}
 				</a>
 			{/each}
 		</nav>
@@ -134,7 +135,7 @@
 					href={item.href}
 					class="wide grid place-items-center border-l border-line text-[clamp(9px,2.8vw,11px)] uppercase first:border-l-0 max-md:font-mono max-md:text-[10px] max-md:font-medium max-md:tracking-[0.02em] {active
 						? 'bg-fg text-bg'
-						: 'press text-muted'}"
+						: 'press text-muted hover:bg-surface hover:text-fg'}"
 					aria-current={active ? 'page' : undefined}
 				>
 					{item.label}

@@ -48,6 +48,7 @@ const postJson = <T>(path: string, body?: unknown) => call('POST', path, body).t
 
 export const api = {
 	play: () => post('/api/player/play'),
+	stop: () => post('/api/player/stop'),
 	toggle: () => post('/api/player/toggle'),
 	next: () => post('/api/player/next'),
 	previous: () => post('/api/player/previous'),

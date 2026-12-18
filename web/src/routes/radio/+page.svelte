@@ -23,7 +23,7 @@
 
 	async function tune(station: Station) {
 		// Tapping what's playing stops it (radio stops rather than pauses).
-		if (current?.id === station.id && hub.playing) return hub.toggle();
+		if (on(station)) return hub.toggle();
 		pending = station.id;
 		setTimeout(() => pending === station.id && (pending = null), 8000);
 		try {
@@ -33,7 +33,7 @@
 		}
 	}
 
-	const on = (station: Station) => current?.id === station.id;
+	const on = (station: Station) => current?.id === station.id && hub.playing;
 </script>
 
 <svelte:head><title>Radio · Virgil</title></svelte:head>
@@ -68,7 +68,7 @@
 					<button
 						type="button"
 						class="group relative block aspect-square w-full overflow-hidden bg-surface-2 text-left sm:aspect-[16/10]"
-						aria-label="Play {station.name}{show ? `: ${show.title}` : ''}"
+						aria-label="{on(station) ? 'Stop' : 'Play'} {station.name}{show ? `: ${show.title}` : ''}"
 						onclick={() => tune(station)}
 					>
 						{#if station.art}
@@ -120,7 +120,7 @@
 						type="button"
 						class="flex aspect-square w-full flex-col items-center justify-between px-1 pt-2.5 pb-1.5 text-center {active ? 'press bg-accent text-accent-fg' : 'press'}"
 						title={station.tagline}
-						aria-label="Play {station.name}"
+						aria-label="{on(station) ? 'Stop' : 'Play'} {station.name}"
 						onclick={() => tune(station)}
 					>
 						<span class="relative grid min-h-0 w-full flex-1 place-items-center">

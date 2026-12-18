@@ -28,11 +28,11 @@
 	<button
 		type="button"
 		class="press {cell} bg-accent text-accent-fg disabled:bg-surface-2 disabled:text-faint"
-		aria-label={hub.playing ? 'Pause' : 'Play'}
+		aria-label={hub.playbackLabel}
 		{disabled}
 		onclick={() => hub.toggle()}
 	>
-		<Glyph name={hub.playing ? 'pause' : 'play'} class={big ? 'size-[34px]' : 'size-5'} />
+		<Glyph name={hub.playbackAction} class={big ? 'size-[34px]' : 'size-5'} />
 	</button>
 	<button type="button" class="press {cell} disabled:text-faint" aria-label="Next" {disabled} onclick={() => api.next()}>
 		<Glyph name="next" class={big ? 'size-7' : 'size-5'} />
