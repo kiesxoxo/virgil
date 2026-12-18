@@ -230,7 +230,6 @@ impl MpdEngine {
                     uri: song.uri,
                     album_id: None,
                     art: None,
-                    pick: None,
                 }),
                 _ => None,
             })
@@ -308,12 +307,6 @@ impl MpdEngine {
 
     pub async fn delete_id(&self, id: u32) -> Result<()> {
         self.cmd(&format!("deleteid {id}")).await
-    }
-
-    /// Removes several queue items in one command list.
-    pub async fn delete_ids(&self, ids: &[u32]) -> Result<()> {
-        let commands: Vec<String> = ids.iter().map(|id| format!("deleteid {id}")).collect();
-        self.mpd.run_list(&commands).await.map(drop)
     }
 
     pub async fn move_id(&self, id: u32, to: u32) -> Result<()> {

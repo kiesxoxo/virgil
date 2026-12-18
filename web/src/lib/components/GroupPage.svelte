@@ -1,7 +1,6 @@
 <script lang="ts">
-	import { ChevronLeft, ListEnd, Phone } from '@lucide/svelte';
-	import { line } from '../party.svelte.ts';
-	import { queue } from '../request.svelte.ts';
+	import { ChevronLeft, ListEnd } from '@lucide/svelte';
+	import { queue } from '../queue.ts';
 	import { totals, type Group } from '../browse.ts';
 	import { fitTitle } from '../fit.ts';
 	import { plural, span } from '../format.ts';
@@ -33,7 +32,7 @@
 <svelte:head><title>{group?.name ?? name} · Virgil</title></svelte:head>
 
 <div class="pt-safe">
-	<BackLink href={back.href} label={back.label} class="h-11 border-b border-line reach:sr-only" />
+	<BackLink href={back.href} label={back.label} class="h-11 border-b border-line max-md:sr-only" />
 
 	{#if !group && library.loaded}
 		<div class="px-3">
@@ -48,8 +47,8 @@
 				<h1 class="wide mt-1.5 leading-[1.03] text-balance" style:font-size="{room ? fitTitle(group?.name ?? name, room - 24, { scale: 1.1, max: 72 }) : 32}px">{group?.name ?? name}</h1>
 				<p class="label mt-2 text-[10.5px] text-muted">{meta.join(' / ')}</p>
 			</div>
-			<div class="grid h-14 grid-cols-[minmax(0,1fr)_56px] border-t border-line bg-bg md:max-w-md md:border-r deck:fixed deck:inset-x-0 deck:z-20 deck:above-player deck:grid-cols-[56px_minmax(0,1fr)_56px]">
-				<button type="button" class="press hidden place-items-center border-r border-line deck:grid" aria-label="Back" onclick={followBackLink}>
+			<div class="grid h-14 grid-cols-[minmax(0,1fr)_56px] border-t border-line bg-bg md:max-w-md md:border-r max-md:fixed max-md:inset-x-0 max-md:z-20 max-md:above-player max-md:grid-cols-[56px_minmax(0,1fr)_56px]">
+				<button type="button" class="press hidden place-items-center border-r border-line max-md:grid" aria-label="Back" onclick={followBackLink}>
 					<ChevronLeft class="size-6" />
 				</button>
 				<button
@@ -58,11 +57,7 @@
 					disabled={!ids.length}
 					onclick={() => queue.playAlbums(ids)}
 				>
-					{#if line.open}
-						<Phone class="size-4" strokeWidth={2.5} /> REQUEST
-					{:else}
-						<Glyph name="play" class="size-4" /> PLAY
-					{/if}
+					<Glyph name="play" class="size-4" /> PLAY
 				</button>
 				<button
 					type="button"

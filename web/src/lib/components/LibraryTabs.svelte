@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { page } from '$app/state';
 
-	// Phones: which library, in the controls row. Desktop has them in the sidebar.
+	// Tablets: which library, in the controls row. Desktop has them in the sidebar.
 	const views = [
 		{ href: '/', label: 'Albums' },
 		{ href: '/artists', label: 'Artists' },
@@ -9,7 +9,7 @@
 	];
 </script>
 
-<nav class="flex min-w-0 flex-1 lg:hidden reach:hidden" aria-label="Library">
+<nav class="flex min-w-0 flex-1 lg:hidden max-md:hidden" aria-label="Library">
 	{#each views as view (view.href)}
 		{@const active = page.url.pathname === view.href}
 		<a

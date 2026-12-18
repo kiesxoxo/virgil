@@ -1,11 +1,8 @@
 import { api } from './api.ts';
-import { toasts } from './toast.svelte.ts';
-import { token } from './token.ts';
 import type { Downloads } from './types/Downloads.ts';
 import type { HomekitStatus } from './types/HomekitStatus.ts';
 import type { LibraryStatus } from './types/LibraryStatus.ts';
 import type { Outputs } from './types/Outputs.ts';
-import type { Party } from './types/Party.ts';
 import type { PlayerState } from './types/PlayerState.ts';
 import type { Queue } from './types/Queue.ts';
 import type { QueueItem } from './types/QueueItem.ts';
@@ -55,14 +52,6 @@ class Hub {
 	outputs = $state.raw<Outputs>({ outputs: [], newCards: [] });
 	/** The Apple Home switch; null when HomeKit is off. */
 	homekit = $state.raw<HomekitStatus | null>(null);
-	/** The request line: open or not, its rules, people, who is here, votes on the song playing. */
-	party = $state.raw<Party>({
-		open: false,
-		rules: { takeTurns: true, guestsPause: true, skip: 'vote' },
-		people: [],
-		here: [],
-		votes: { songId: null, skip: [], cheer: [], need: 1 }
-	});
 	/** Downloads through Lidarr and slskdpp; null when Virgil isn't set up for them. */
 	downloads = $state.raw<Downloads | null>(null);
 
@@ -92,8 +81,7 @@ class Hub {
 	connect() {
 		if (this.#ws || typeof window === 'undefined') return;
 		const scheme = location.protocol === 'https:' ? 'wss' : 'ws';
-		// The device's token, so its person counts as here while the page is open.
-		const ws = new WebSocket(`${scheme}://${location.host}/api/ws?token=${token}`);
+		const ws = new WebSocket(`${scheme}://${location.host}/api/ws`);
 		this.#ws = ws;
 		ws.onopen = () => {
 			this.connected = true;
@@ -129,7 +117,6 @@ class Hub {
 				this.library = event.library;
 				this.outputs = event.outputs;
 				this.homekit = event.homekit;
-				this.party = event.party;
 				this.downloads = event.downloads;
 				this.ready = true;
 				break;
@@ -168,19 +155,11 @@ class Hub {
 				this.homekit = homekit;
 				break;
 			}
-			case 'party': {
-				const { type: _, ...party } = event;
-				this.party = party;
-				break;
-			}
 			case 'downloads': {
 				const { type: _, ...downloads } = event;
 				this.downloads = downloads;
 				break;
 			}
-			case 'shout':
-				toasts.show(event.text, 'done', 3000);
-				break;
 		}
 	}
 

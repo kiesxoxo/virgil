@@ -27,10 +27,6 @@ progress: number | null,
  */
 note: string | null, 
 /**
- * `Person::id` of whoever asked for it.
- */
-by: string | null, 
-/**
  * Virgil's album, once the music is in.
  */
 albumId: string | null, 

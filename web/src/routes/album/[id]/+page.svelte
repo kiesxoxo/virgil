@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { ChevronLeft, ListChecks, ListEnd, ListPlus, MessageSquareHeart, Phone, Square, SquareCheck } from '@lucide/svelte';
+	import { ChevronLeft, ListChecks, ListEnd, ListPlus, Square, SquareCheck } from '@lucide/svelte';
 	import { SvelteSet } from 'svelte/reactivity';
 	import BackLink from '#lib/components/BackLink.svelte';
 	import Cover from '#lib/components/Cover.svelte';
@@ -9,7 +9,7 @@
 	import MissingTracks from '#lib/components/MissingTracks.svelte';
 	import { trackHeader, trackItems } from '#lib/actions.ts';
 	import { api } from '#lib/api.ts';
-	import { queue } from '#lib/request.svelte.ts';
+	import { queue } from '#lib/queue.ts';
 	import { goBack, swapTo } from '#lib/back.ts';
 	import { splitGenres } from '#lib/browse.ts';
 	import { contextMenu } from '#lib/menu.svelte.ts';
@@ -17,7 +17,6 @@
 	import { fitTitle } from '#lib/fit.ts';
 	import { clock, formatLong, formatShort, isHiRes, plural, span } from '#lib/format.ts';
 	import { hub } from '#lib/hub.svelte.ts';
-	import { line } from '#lib/party.svelte.ts';
 	import { library } from '#lib/library.svelte.ts';
 	import type { AlbumDetail } from '#lib/types/AlbumDetail.ts';
 	import type { Track } from '#lib/types/Track.ts';
@@ -158,8 +157,8 @@
 {:else}
 	<!-- clip, not hidden: it can't be scrolled sideways by focus, and the selection bar can stick. -->
 	<div class="pt-safe relative isolate overflow-clip" {@attach pullBack}>
-		<!-- One-handed, going back is down by the thumb, but the swipe and the pull still follow this link. -->
-		<div class="flex h-11 items-stretch border-b border-line reach:sr-only">
+		<!-- On phones, going back is down by the thumb, but the swipe and the pull still follow this link. -->
+		<div class="flex h-11 items-stretch border-b border-line max-md:sr-only">
 			<BackLink href="/" label="Albums" class="shrink-0 pr-4" />
 			<nav class="ml-auto flex min-w-0" aria-label="Genres">
 				{#each splitGenres(album?.genre ?? null) as genre (genre)}
@@ -182,7 +181,7 @@
 					<p class="label mt-1.5 flex flex-wrap items-center gap-x-2 text-[10.5px] leading-4 text-muted" title={album?.format ? formatLong(album.format) : undefined}>
 						{meta.join(' / ')}
 						{#if album?.format && isHiRes(album.format)}<span class="bg-fg px-1 text-bg">Hi-res</span>{/if}
-						{#if album?.genre}<span class="hidden reach:inline">/ {album.genre}</span>{/if}
+						{#if album?.genre}<span class="hidden max-md:inline">/ {album.genre}</span>{/if}
 					</p>
 				</div>
 				{#if versions.length > 1}
@@ -209,8 +208,8 @@
 					</div>
 				{/if}
 				<!-- On a phone the keys wait above the player while the cover and title take the screen. -->
-				<div class="grid h-14 grid-cols-[minmax(0,1fr)_repeat(3,56px)] border-t border-line bg-bg max-md:sticky max-md:above-player deck:fixed deck:inset-x-0 deck:z-20 deck:grid-cols-[56px_minmax(0,1fr)_repeat(3,56px)]">
-					<button type="button" class="press hidden place-items-center border-r border-line deck:grid" aria-label="Back" onclick={followBackLink}>
+				<div class="grid h-14 grid-cols-[minmax(0,1fr)_repeat(3,56px)] border-t border-line bg-bg max-md:above-player max-md:fixed max-md:inset-x-0 max-md:z-20 max-md:grid-cols-[56px_minmax(0,1fr)_repeat(3,56px)]">
+					<button type="button" class="press hidden place-items-center border-r border-line max-md:grid" aria-label="Back" onclick={followBackLink}>
 						<ChevronLeft class="size-6" />
 					</button>
 					<button
@@ -219,45 +218,27 @@
 						disabled={!album}
 						onclick={() => album && queue.playAlbum(album.id)}
 					>
-						{#if line.open}
-							<Phone class="size-4" strokeWidth={2.5} /> REQUEST
-						{:else}
-							<Glyph name="play" class="size-4" /> PLAY
-						{/if}
+						<Glyph name="play" class="size-4" /> PLAY
 					</button>
-					{#if line.open}
-						<!-- The line is open: a dedication, and for hosts Play next. -->
-						<button
-							type="button"
-							class="press grid place-items-center border-l border-line disabled:text-faint"
-							disabled={!album}
-							aria-label="Request with a dedication"
-							title="Request with a dedication"
-							onclick={() => album && line.dedicate({ title: album.title, subtitle: album.artist, send: (note) => queue.request({ album: album.id }, note) })}
-						>
-							<span class="grid justify-items-center gap-0.5"><MessageSquareHeart class="size-5" /><span class="label text-[9px] leading-none">Dedicate</span></span>
-						</button>
-					{:else}
-						<button
-							type="button"
-							class="press grid place-items-center border-l border-line disabled:text-faint"
-							disabled={!album}
-							aria-label="Play next"
-							title="Play next"
-							onclick={() => album && queue.albumNext(album.id)}
-						>
-							<span class="grid justify-items-center gap-0.5"><ListPlus class="size-5" /><span class="label text-[9px] leading-none">Next</span></span>
-						</button>
-					{/if}
 					<button
 						type="button"
 						class="press grid place-items-center border-l border-line disabled:text-faint"
 						disabled={!album}
-						aria-label={line.open && line.host ? 'Play next' : 'Add to queue'}
-						title={line.open && line.host ? 'Play next' : 'Add to queue'}
-						onclick={() => album && (line.open && line.host ? queue.albumNext(album.id) : queue.albumLast(album.id))}
+						aria-label="Play next"
+						title="Play next"
+						onclick={() => album && queue.albumNext(album.id)}
 					>
-						<span class="grid justify-items-center gap-0.5">{#if line.open && line.host}<ListPlus class="size-5" />{:else}<ListEnd class="size-5" />{/if}<span class="label text-[9px] leading-none">{line.open && line.host ? 'Next' : 'Last'}</span></span>
+						<span class="grid justify-items-center gap-0.5"><ListPlus class="size-5" /><span class="label text-[9px] leading-none">Next</span></span>
+					</button>
+					<button
+						type="button"
+						class="press grid place-items-center border-l border-line disabled:text-faint"
+						disabled={!album}
+						aria-label="Add to queue"
+						title="Add to queue"
+						onclick={() => album && queue.albumLast(album.id)}
+					>
+						<span class="grid justify-items-center gap-0.5"><ListEnd class="size-5" /><span class="label text-[9px] leading-none">Last</span></span>
 					</button>
 					<button
 						type="button"
@@ -275,7 +256,7 @@
 
 			<div class="border-t border-line md:border-t-0">
 				{#if selecting}
-					<div class="top-safe sticky z-10 flex h-11 items-stretch border-b border-line bg-bg reach:fixed reach:top-auto reach:right-[var(--side-r)] reach:bottom-[calc(var(--nav-h)+4rem+var(--reach-row)+env(safe-area-inset-bottom))] reach:left-[var(--side-l)] reach:z-20 reach:border-t reach:border-b-0">
+					<div class="top-safe sticky z-10 flex h-11 items-stretch border-b border-line bg-bg max-md:fixed max-md:top-auto max-md:inset-x-0 max-md:bottom-[calc(var(--nav-h)+4rem+var(--controls-h)+env(safe-area-inset-bottom))] max-md:z-20 max-md:border-t max-md:border-b-0">
 						<span class="label flex flex-1 items-center px-3 text-[11px] whitespace-nowrap">{selected.size} selected</span>
 						<button
 							type="button"
@@ -288,22 +269,18 @@
 							type="button"
 							class="press grid w-11 place-items-center border-l border-line disabled:text-faint"
 							disabled={!selected.size}
-							title={line.open ? 'Request with a dedication' : 'Play next'}
-							aria-label={line.open ? 'Request with a dedication' : 'Play next'}
-							onclick={() => {
-								const uris = selectedUris();
-								if (line.open) line.dedicate({ title: plural(uris.length, 'song'), subtitle: album?.title, send: (note) => queue.request({ uris }, note) });
-								else queue.tracksNext(uris);
-							}}
+							title="Play next"
+							aria-label="Play next"
+							onclick={() => queue.tracksNext(selectedUris())}
 						>
-							{#if line.open}<MessageSquareHeart class="size-[18px]" />{:else}<ListPlus class="size-[18px]" />{/if}
+							<ListPlus class="size-[18px]" />
 						</button>
 						<button
 							type="button"
 							class="press grid w-11 place-items-center border-l border-line disabled:text-faint"
 							disabled={!selected.size}
-							title={line.open ? 'Request' : 'Add to end of queue'}
-							aria-label={line.open ? 'Request' : 'Add to end of queue'}
+							title="Add to end of queue"
+							aria-label="Add to end of queue"
 							onclick={() => queue.tracksLast(selectedUris())}
 						>
 							<ListEnd class="size-[18px]" />

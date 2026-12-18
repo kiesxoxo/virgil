@@ -216,14 +216,16 @@ async fn gets_an_album_through_lidarr() {
     let fetcher = fetcher(&fake, Patience::default()).await;
     let library = Library::default();
 
-    let started =
-        fetcher.start(&DownloadRequest { album: ALBUM.into(), track: None }, Some("ola".into())).await.unwrap();
-    assert_eq!(
-        (started.state, started.title.as_str(), started.by.as_deref()),
-        (DownloadState::Adding, "Emptyset", Some("ola"))
-    );
+    let started = fetcher.start(&DownloadRequest { album: ALBUM.into(), track: None }).await.unwrap();
+    assert_eq!((started.state, started.title.as_str()), (DownloadState::Adding, "Emptyset"));
+    // Saved jobs from earlier versions include an optional requester ID.
+    let job = fetcher.jobs.lock().unwrap()[0].clone();
+    let mut saved = serde_json::to_value(&job).unwrap();
+    saved["public"]["by"] = json!("legacy");
+    assert_eq!(serde_json::from_value::<Job>(saved).unwrap(), job);
+
     // Asking again gets the same download.
-    let again = fetcher.start(&DownloadRequest { album: ALBUM.into(), track: None }, None).await.unwrap();
+    let again = fetcher.start(&DownloadRequest { album: ALBUM.into(), track: None }).await.unwrap();
     assert_eq!(again.id, started.id);
 
     // Lidarr grabs a release as soon as it searches.
@@ -260,7 +262,7 @@ async fn an_album_that_comes_in_short_is_still_in() {
     let fetcher = fetcher(&fake, Patience::default()).await;
     let library = Library::default();
 
-    fetcher.start(&DownloadRequest { album: ALBUM.into(), track: None }, None).await.unwrap();
+    fetcher.start(&DownloadRequest { album: ALBUM.into(), track: None }).await.unwrap();
     fake.lock().unwrap().queue = vec![json!({ "id": 3, "albumId": 158, "size": 400.0, "sizeleft": 0.0,
                                               "status": "completed", "trackedDownloadState": "importing" })];
     fetcher.round(&library).await;
@@ -285,7 +287,7 @@ async fn an_album_nobody_has_stays_wanted() {
     let fetcher = fetcher(&fake, Patience { grab: 0, ..Patience::default() }).await;
     let library = Library::default();
 
-    fetcher.start(&DownloadRequest { album: ALBUM.into(), track: None }, None).await.unwrap();
+    fetcher.start(&DownloadRequest { album: ALBUM.into(), track: None }).await.unwrap();
     fetcher.round(&library).await;
     let download = only(&fetcher);
     assert_eq!(download.state, DownloadState::NotFound);
@@ -311,7 +313,7 @@ async fn gets_a_song_from_soulseek_into_its_album() {
     let fetcher = fetcher(&fake, Patience { answers: 0, ..Patience::default() }).await;
     let library = Library::default();
 
-    let started = fetcher.start(&DownloadRequest { album: ALBUM.into(), track: Some(1001) }, None).await.unwrap();
+    let started = fetcher.start(&DownloadRequest { album: ALBUM.into(), track: Some(1001) }).await.unwrap();
     assert_eq!(
         (started.kind, started.title.as_str(), started.album_title.as_str()),
         (DownloadKind::Song, "Flint", "Emptyset")
@@ -344,7 +346,7 @@ async fn gets_a_song_from_soulseek_into_its_album() {
 async fn songs_need_the_album_in_lidarr() {
     let fake = Shared::default();
     let fetcher = fetcher(&fake, Patience::default()).await;
-    let error = fetcher.start(&DownloadRequest { album: ALBUM.into(), track: Some(1001) }, None).await.unwrap_err();
+    let error = fetcher.start(&DownloadRequest { album: ALBUM.into(), track: Some(1001) }).await.unwrap_err();
     assert!(error.to_string().contains("Open the album first"));
 }
 
@@ -363,7 +365,7 @@ async fn dismissed_worker_cannot_overwrite_a_new_download() {
     fake.lock().unwrap().has_album = true;
     fake.lock().unwrap().pause = Some(pause.clone());
     let f = fetcher(&fake, Patience::default()).await;
-    let a = f.start(&DownloadRequest { album: ALBUM.into(), track: None }, None).await.unwrap();
+    let a = f.start(&DownloadRequest { album: ALBUM.into(), track: None }).await.unwrap();
     let lib = Library::default();
     tokio::time::timeout(Duration::from_secs(5), async {
         tokio::join!(f.round(&lib), async {
@@ -371,7 +373,7 @@ async fn dismissed_worker_cannot_overwrite_a_new_download() {
                 tokio::task::yield_now().await;
             }
             f.dismiss(a.id).await;
-            f.start(&DownloadRequest { album: ALBUM.into(), track: Some(1001) }, None).await.unwrap();
+            f.start(&DownloadRequest { album: ALBUM.into(), track: Some(1001) }).await.unwrap();
             pause.notify_one();
         });
     })

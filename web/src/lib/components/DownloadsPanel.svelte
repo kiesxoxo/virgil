@@ -3,9 +3,7 @@
 	import { RotateCw, X } from '@lucide/svelte';
 	import { downloads } from '../downloads.svelte.ts';
 	import { describe, finished, retryable } from '../fetching.ts';
-	import { line } from '../party.svelte.ts';
 	import Cover from './Cover.svelte';
-	import Sign from './Sign.svelte';
 </script>
 
 {#if !downloads.jobs.length}
@@ -19,10 +17,7 @@
 	<div class="flex items-stretch border-b border-line">
 		<Cover art={null} src={job.cover} class="w-14 shrink-0 self-stretch" />
 		<div class="min-w-0 flex-1 px-3 py-2">
-			<div class="flex items-center gap-1.5">
-				<Sign person={job.by ? line.people.get(job.by) : null} />
-				<span class="truncate text-sm font-medium">{job.title}</span>
-			</div>
+			<div class="truncate text-sm font-medium">{job.title}</div>
 			<div class="truncate text-xs text-muted">{job.kind === 'song' ? `${job.artist} · ${job.albumTitle}` : job.artist}</div>
 			<div class="label mt-1 truncate text-[10.5px] {job.state === 'failed' ? 'text-warn' : done ? 'text-muted' : 'text-accent'}">{describe(job)}</div>
 			{#if job.progress != null && !done}

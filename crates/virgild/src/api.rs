@@ -1,6 +1,5 @@
 use axum::body::{Body, Bytes};
-use axum::extract::{FromRequestParts, Path, Query, State};
-use axum::http::request::Parts;
+use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{delete, get, post};
@@ -11,55 +10,13 @@ use tower_http::compression::CompressionLayer;
 use tower_http::services::ServeDir;
 use tower_http::set_header::SetResponseHeaderLayer;
 use virgil_core::{
-    AddRequest, Added, Aircheck, AlbumDetail, ArtistCatalog, CatalogAlbum, CatalogResults, Download, DownloadRequest,
-    Downloads, HostRequest, LibraryStatus, LinkRequest, ModesRequest, MoveRequest, PartyRequest, Person, PlayState,
-    ProfileRequest, Queue, Radio, SearchResults, SeekRequest, ServerEvent, SkipRule,
+    AddRequest, Added, AlbumDetail, ArtistCatalog, CatalogAlbum, CatalogResults, Download, DownloadRequest, Downloads,
+    LibraryStatus, ModesRequest, MoveRequest, PlayState, Queue, Radio, SearchResults, SeekRequest, ServerEvent,
 };
 
 use crate::app::App;
 use crate::downloads::Fetcher;
-use crate::party::{Caller, clean_note};
 use crate::{catalog, web, ws};
-
-/// The header each device sends its token in (the WebSocket, which can't, uses `?token=`).
-const TOKEN_HEADER: &str = "x-virgil-token";
-
-/// The device's secret token, if it sent one.
-pub struct Token(pub Option<String>);
-
-impl<S: Send + Sync> FromRequestParts<S> for Token {
-    type Rejection = std::convert::Infallible;
-
-    async fn from_request_parts(parts: &mut Parts, _: &S) -> Result<Self, Self::Rejection> {
-        let header = parts.headers.get(TOKEN_HEADER).and_then(|v| v.to_str().ok()).map(str::to_string);
-        let query = || parts.uri.query()?.split('&').find_map(|pair| pair.strip_prefix("token=")).map(str::to_string);
-        Ok(Token(header.or_else(query)))
-    }
-}
-
-impl FromRequestParts<App> for Caller {
-    type Rejection = std::convert::Infallible;
-
-    async fn from_request_parts(parts: &mut Parts, app: &App) -> Result<Self, Self::Rejection> {
-        let Ok(Token(token)) = Token::from_request_parts(parts, app).await;
-        Ok(app.caller(token.as_deref()))
-    }
-}
-
-/// Refuses guests while the line is open; `what` finishes "Ask the host to …".
-fn host_only(caller: &Caller, what: &str) -> ApiResult<()> {
-    if caller.host { Ok(()) } else { Err(ApiError::forbidden(format!("Ask the host to {what}"))) }
-}
-
-/// Refuses anyone who isn't a host, even with the line closed: who is a host outlasts the night,
-/// so a guest mustn't be able to promote themselves once everyone may do everything else.
-fn hosts_only(caller: &Caller, what: &str) -> ApiResult<()> {
-    if caller.person.as_ref().is_some_and(|p| p.host) {
-        Ok(())
-    } else {
-        Err(ApiError::forbidden(format!("Only a host can {what}")))
-    }
-}
 
 #[derive(Debug)]
 pub struct ApiError {
@@ -74,14 +31,6 @@ impl ApiError {
 
     pub fn bad_request(message: impl Into<String>) -> Self {
         Self { status: StatusCode::BAD_REQUEST, message: message.into() }
-    }
-
-    pub fn conflict(message: impl Into<String>) -> Self {
-        Self { status: StatusCode::CONFLICT, message: message.into() }
-    }
-
-    pub fn forbidden(message: impl Into<String>) -> Self {
-        Self { status: StatusCode::FORBIDDEN, message: message.into() }
     }
 
     /// A service Virgil relies on (NTS, Lidarr, slskdpp) didn't answer, or said no.
@@ -138,15 +87,6 @@ pub fn router(app: App) -> Router {
         .route("/api/queue/{id}", delete(remove))
         .route("/api/queue/{id}/play", post(play_item))
         .route("/api/queue/{id}/move", post(move_item))
-        .route("/api/queue/requests/{request}", delete(remove_request))
-        .route("/api/people/me", get(me).put(set_me))
-        .route("/api/people/me/link", post(link_me))
-        .route("/api/people/{id}/host", post(set_host))
-        .route("/api/people/{id}", delete(forget))
-        .route("/api/party", post(set_party))
-        .route("/api/party/skip", post(skip))
-        .route("/api/party/cheer", post(cheer))
-        .route("/api/party/aircheck", get(aircheck))
         .route("/api/library", get(library))
         .route("/api/library/albums", get(albums))
         .route("/api/library/albums/{id}", get(album))
@@ -179,25 +119,17 @@ async fn state(State(app): State<App>) -> Json<ServerEvent> {
     Json(app.hello_live().await)
 }
 
-/// Guests may pause and resume when the rules say so.
-fn may_pause(caller: &Caller) -> ApiResult<()> {
-    if caller.rules.guests_pause { Ok(()) } else { host_only(caller, "pause") }
-}
-
-async fn play(State(app): State<App>, caller: Caller) -> ApiResult {
-    may_pause(&caller)?;
+async fn play(State(app): State<App>) -> ApiResult {
     app.play().await?;
     Ok(DONE)
 }
 
-async fn pause(State(app): State<App>, caller: Caller) -> ApiResult {
-    may_pause(&caller)?;
+async fn pause(State(app): State<App>) -> ApiResult {
     app.pause_local().await?;
     Ok(DONE)
 }
 
-async fn toggle(State(app): State<App>, caller: Caller) -> ApiResult {
-    may_pause(&caller)?;
+async fn toggle(State(app): State<App>) -> ApiResult {
     if app.player().state == PlayState::Play {
         app.pause_local().await?;
     } else {
@@ -206,35 +138,27 @@ async fn toggle(State(app): State<App>, caller: Caller) -> ApiResult {
     Ok(DONE)
 }
 
-async fn stop(State(app): State<App>, caller: Caller) -> ApiResult {
-    may_pause(&caller)?;
+async fn stop(State(app): State<App>) -> ApiResult {
     app.mpd.stop().await?;
     Ok(DONE)
 }
 
-async fn next(State(app): State<App>, caller: Caller) -> ApiResult {
-    if caller.rules.skip != SkipRule::Free {
-        host_only(&caller, "skip, or vote to skip")?;
-    }
-    app.party.skipping();
+async fn next(State(app): State<App>) -> ApiResult {
     app.mpd.next().await?;
     Ok(DONE)
 }
 
-async fn previous(State(app): State<App>, caller: Caller) -> ApiResult {
-    host_only(&caller, "go back")?;
+async fn previous(State(app): State<App>) -> ApiResult {
     app.mpd.previous().await?;
     Ok(DONE)
 }
 
-async fn seek(State(app): State<App>, caller: Caller, Json(req): Json<SeekRequest>) -> ApiResult {
-    host_only(&caller, "seek")?;
+async fn seek(State(app): State<App>, Json(req): Json<SeekRequest>) -> ApiResult {
     app.mpd.seek(req.seconds).await?;
     Ok(DONE)
 }
 
-async fn modes(State(app): State<App>, caller: Caller, Json(req): Json<ModesRequest>) -> ApiResult {
-    host_only(&caller, "change how the queue plays")?;
+async fn modes(State(app): State<App>, Json(req): Json<ModesRequest>) -> ApiResult {
     app.mpd.set_modes(&req).await?;
     Ok(DONE)
 }
@@ -243,7 +167,7 @@ async fn queue(State(app): State<App>) -> Json<Queue> {
     Json(app.queue())
 }
 
-async fn add(State(app): State<App>, caller: Caller, Json(req): Json<AddRequest>) -> ApiResult<Json<Added>> {
+async fn add(State(app): State<App>, Json(req): Json<AddRequest>) -> ApiResult<Json<Added>> {
     let mut uris = req.uris;
     if let Some(album) = req.album {
         let tracks = app.library.album_uris(album).await?;
@@ -264,172 +188,30 @@ async fn add(State(app): State<App>, caller: Caller, Json(req): Json<AddRequest>
         Some(_) => return Err(ApiError::bad_request("startIndex outside added songs")),
         None => req.start.and_then(|start| uris.iter().position(|uri| *uri == start)).unwrap_or(0),
     };
-    let added = app.request(&caller, &uris, req.mode, req.play, start, clean_note(req.note)).await?;
+    let added = app.add(&uris, req.mode, req.play, start).await?;
     Ok(Json(added))
 }
 
 /// Clears the queue but lets the current song finish.
-async fn clear(State(app): State<App>, caller: Caller) -> ApiResult {
-    host_only(&caller, "clear the queue")?;
+async fn clear(State(app): State<App>) -> ApiResult {
     app.clear().await?;
     Ok(DONE)
 }
 
-async fn remove(State(app): State<App>, caller: Caller, Path(id): Path<u32>) -> ApiResult {
-    app.remove(&caller, id).await?;
+async fn remove(State(app): State<App>, Path(id): Path<u32>) -> ApiResult {
+    app.remove(id).await?;
     Ok(DONE)
 }
 
-async fn remove_request(State(app): State<App>, caller: Caller, Path(request): Path<u32>) -> ApiResult {
-    app.remove_request(&caller, request).await?;
-    Ok(DONE)
-}
-
-async fn play_item(State(app): State<App>, caller: Caller, Path(id): Path<u32>) -> ApiResult {
-    host_only(&caller, "play that now")?;
+async fn play_item(State(app): State<App>, Path(id): Path<u32>) -> ApiResult {
     app.claim_local().await;
     app.mpd.play_id(id).await?;
     Ok(DONE)
 }
 
-async fn move_item(
-    State(app): State<App>,
-    caller: Caller,
-    Path(id): Path<u32>,
-    Json(req): Json<MoveRequest>,
-) -> ApiResult {
-    host_only(&caller, "move things around")?;
+async fn move_item(State(app): State<App>, Path(id): Path<u32>, Json(req): Json<MoveRequest>) -> ApiResult {
     app.move_item(id, req.to).await?;
     Ok(DONE)
-}
-
-async fn me(caller: Caller) -> ApiResult<Json<Person>> {
-    caller.person.map(Json).ok_or_else(|| ApiError::not_found("this device hasn't said who it is"))
-}
-
-async fn set_me(
-    State(app): State<App>,
-    Token(token): Token,
-    Json(req): Json<ProfileRequest>,
-) -> ApiResult<Json<Person>> {
-    let token = token.ok_or_else(|| ApiError::bad_request("no device token"))?;
-    let person = app.party.register(&token, &req).ok_or_else(|| ApiError::bad_request("bad device token"))?;
-    if req.join == Some(true) && app.party.is_open() {
-        app.shout(format!("{} called in", person.name));
-    }
-    app.refresh_party();
-    app.reenrich_queue();
-    Ok(Json(person))
-}
-
-async fn link_me(
-    State(app): State<App>,
-    Token(token): Token,
-    caller: Caller,
-    Json(req): Json<LinkRequest>,
-) -> ApiResult<Json<Person>> {
-    let token = token.ok_or_else(|| ApiError::bad_request("no device token"))?;
-    let person = app.party.link(&token, &req.person, &caller).map_err(ApiError::forbidden)?;
-    app.refresh_party();
-    Ok(Json(person))
-}
-
-/// Refuses to leave the line without a host: someone has to be able to close it.
-fn keeps_a_host(app: &App, id: &str) -> ApiResult<()> {
-    let people = app.party.party().people;
-    let hosts = people.iter().filter(|p| p.host).count();
-    if hosts == 1 && people.iter().any(|p| p.host && p.id == id) {
-        return Err(ApiError::bad_request("Someone has to stay host"));
-    }
-    Ok(())
-}
-
-async fn set_host(
-    State(app): State<App>,
-    caller: Caller,
-    Path(id): Path<String>,
-    Json(req): Json<HostRequest>,
-) -> ApiResult {
-    hosts_only(&caller, "choose the hosts")?;
-    if !req.host {
-        keeps_a_host(&app, &id)?;
-    }
-    if !app.party.set_host(&id, req.host) {
-        return Err(ApiError::not_found("no such person"));
-    }
-    app.refresh_party();
-    Ok(DONE)
-}
-
-async fn forget(State(app): State<App>, caller: Caller, Path(id): Path<String>) -> ApiResult {
-    hosts_only(&caller, "forget people")?;
-    keeps_a_host(&app, &id)?;
-    if !app.party.forget(&id) {
-        return Err(ApiError::not_found("no such person"));
-    }
-    app.refresh_party();
-    app.reenrich_queue();
-    Ok(DONE)
-}
-
-async fn set_party(State(app): State<App>, caller: Caller, Json(req): Json<PartyRequest>) -> ApiResult {
-    // While closed, even an unregistered caller has playback controls. Opening must
-    // leave a registered host who can close the line again.
-    if req.open == Some(true) {
-        hosts_only(&caller, "open the request line")?;
-    } else {
-        host_only(&caller, "run the request line")?;
-    }
-    let was_open = app.party.is_open();
-    app.party.set(req.open, req.rules);
-    match (was_open, app.party.is_open()) {
-        (false, true) => app.shout("The request line is open".into()),
-        (true, false) => app.shout("The request line is closed".into()),
-        _ => {}
-    }
-    app.refresh_party();
-    Ok(DONE)
-}
-
-/// Skips the song playing for hosts, whoever picked it, and everyone when the rules say so;
-/// otherwise it toggles a vote, and skips once enough people want it gone.
-async fn skip(State(app): State<App>, caller: Caller) -> ApiResult {
-    let current = app.current().ok_or_else(|| ApiError::not_found("nothing is playing"))?;
-    if app.player().state == PlayState::Stop {
-        return Err(ApiError::conflict("Nothing is playing"));
-    }
-    let picked = current.pick.as_ref().is_some_and(|p| Some(p.by.as_str()) == caller.id());
-    if caller.host || picked || caller.rules.skip == SkipRule::Free {
-        app.party.skipping();
-        app.mpd.next().await?;
-        return Ok(DONE);
-    }
-    if caller.rules.skip == SkipRule::Off {
-        return Err(ApiError::forbidden("Skipping is up to the host tonight"));
-    }
-    let who = caller.id().ok_or_else(|| ApiError::bad_request("say who you are to vote"))?;
-    let (votes, need) = app.party.vote_skip(who, current.id);
-    if votes >= need {
-        app.party.skipping();
-        app.mpd.next().await?;
-        let here = app.party.party().here.len().max(votes as usize);
-        app.shout(format!("Skipped by vote ({votes} of {here})"));
-    }
-    app.refresh_party();
-    Ok(DONE)
-}
-
-async fn cheer(State(app): State<App>, caller: Caller) -> ApiResult {
-    let current = app.current().ok_or_else(|| ApiError::not_found("nothing is playing"))?;
-    let who = caller.id().ok_or_else(|| ApiError::bad_request("say who you are to cheer"))?;
-    app.party.cheer(who, current.id);
-    app.refresh_party();
-    Ok(DONE)
-}
-
-/// The night in progress or, with the line closed, the last one.
-async fn aircheck(State(app): State<App>) -> ApiResult<Json<Aircheck>> {
-    app.party.aircheck().map(Json).ok_or_else(|| ApiError::not_found("no nights on the request line yet"))
 }
 
 async fn library(State(app): State<App>) -> Json<LibraryStatus> {
@@ -468,8 +250,7 @@ async fn search(State(app): State<App>, Query(params): Query<SearchParams>) -> A
     Ok(Json(app.library.search(params.q).await?))
 }
 
-async fn rescan(State(app): State<App>, caller: Caller) -> ApiResult {
-    host_only(&caller, "rescan the library")?;
+async fn rescan(State(app): State<App>) -> ApiResult {
     app.mpd.update().await?;
     Ok(StatusCode::ACCEPTED)
 }
@@ -535,13 +316,9 @@ async fn downloads(State(app): State<App>) -> ApiResult<Json<Downloads>> {
 }
 
 /// Starts getting an album or a song. Anyone may: the library only grows.
-async fn download(
-    State(app): State<App>,
-    caller: Caller,
-    Json(req): Json<DownloadRequest>,
-) -> ApiResult<(StatusCode, Json<Download>)> {
+async fn download(State(app): State<App>, Json(req): Json<DownloadRequest>) -> ApiResult<(StatusCode, Json<Download>)> {
     let fetcher = fetcher(&app)?;
-    let started = fetcher.start(&req, caller.person.map(|p| p.id)).await.map_err(ApiError::upstream)?;
+    let started = fetcher.start(&req).await.map_err(ApiError::upstream)?;
     app.set_downloads(fetcher.downloads());
     Ok((StatusCode::ACCEPTED, Json(started)))
 }
@@ -568,8 +345,7 @@ async fn radio(State(app): State<App>) -> ApiResult<Json<Radio>> {
     app.radio.radio().await.map(Json).map_err(ApiError::upstream)
 }
 
-async fn play_station(State(app): State<App>, caller: Caller, Path(id): Path<String>) -> ApiResult {
-    host_only(&caller, "tune the radio")?;
+async fn play_station(State(app): State<App>, Path(id): Path<String>) -> ApiResult {
     let station = app.radio.station(&id).await.map_err(ApiError::upstream)?;
     let station = station.ok_or_else(|| ApiError::not_found("no such station"))?;
     // AAC when there is any (the mixtapes), through this server's relay; else MP3.
@@ -596,16 +372,14 @@ async fn aac_stream(State(app): State<App>, Path(id): Path<String>) -> ApiResult
     Ok(([(header::CONTENT_TYPE, "audio/aac"), (header::CACHE_CONTROL, "no-store")], body).into_response())
 }
 
-async fn select_output(State(app): State<App>, caller: Caller, Path(id): Path<u32>) -> ApiResult {
-    host_only(&caller, "change the output")?;
+async fn select_output(State(app): State<App>, Path(id): Path<u32>) -> ApiResult {
     app.select_output(id).await?;
     Ok(DONE)
 }
 
 /// Restarts Virgil so MPD gets outputs for sound devices connected since it
 /// started: virgild exits and its supervisor (Docker, systemd) brings it back.
-async fn restart(caller: Caller) -> ApiResult {
-    host_only(&caller, "restart Virgil")?;
+async fn restart() -> ApiResult {
     tracing::info!("restart requested from the UI");
     tokio::spawn(async {
         // Let the response go out first.
@@ -628,8 +402,7 @@ async fn release(State(app): State<App>, Path(name): Path<String>) -> ApiResult 
     Ok(DONE)
 }
 
-async fn homekit_reset(State(app): State<App>, caller: Caller) -> ApiResult {
-    host_only(&caller, "reset Apple Home")?;
+async fn homekit_reset(State(app): State<App>) -> ApiResult {
     let homekit = app.homekit.as_ref().ok_or_else(|| ApiError::not_found("HomeKit is off"))?;
     homekit.reset()?;
     Ok(DONE)
@@ -648,26 +421,5 @@ mod tests {
         assert!(etag_matches(&sent("*"), "\"7\""));
         assert!(!etag_matches(&sent("\"70\""), "\"7\""));
         assert!(!etag_matches(&sent(""), "\"7\""));
-    }
-
-    #[tokio::test]
-    async fn opening_requires_a_registered_host() {
-        let dir = std::env::temp_dir().join(format!("virgil-first-open-{}", std::process::id()));
-        std::fs::create_dir(&dir).unwrap();
-        let config = crate::config::Config { data_dir: dir.clone(), ..Default::default() };
-        let lib = virgil_library::Library::open(&dir, &config.mpd).unwrap();
-        let app = App::new(config, lib, virgil_radio::Nts::new().unwrap(), None, None);
-        let token = "test-device-00000001";
-        let toggle = |open| {
-            set_party(State(app.clone()), app.caller(Some(token)), Json(PartyRequest { open: Some(open), rules: None }))
-        };
-        assert_eq!(toggle(true).await.unwrap_err().status, StatusCode::FORBIDDEN);
-        assert!(!app.party.is_open());
-        app.party
-            .register(token, &ProfileRequest { name: "Test".into(), sign: "TS".into(), color: 2, join: None })
-            .unwrap();
-        toggle(true).await.unwrap();
-        toggle(false).await.unwrap();
-        std::fs::remove_dir_all(&dir).unwrap();
     }
 }

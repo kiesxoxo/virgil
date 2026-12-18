@@ -13,12 +13,11 @@
 	import ViewToggle from '#lib/components/ViewToggle.svelte';
 	import { trackHeader, trackItems } from '#lib/actions.ts';
 	import { api } from '#lib/api.ts';
-	import { queue } from '#lib/request.svelte.ts';
+	import { queue } from '#lib/queue.ts';
 	import { clock, fold, plural, qualityRank } from '#lib/format.ts';
 	import { hub } from '#lib/hub.svelte.ts';
 	import { library } from '#lib/library.svelte.ts';
 	import { contextMenu } from '#lib/menu.svelte.ts';
-	import { reach } from '#lib/reach.svelte.ts';
 	import { search } from '#lib/search.svelte.ts';
 	import { isAlbumView, isBoolean, store, stored, type AlbumView } from '#lib/stored.ts';
 	import type { Album } from '#lib/types/Album.ts';
@@ -161,7 +160,7 @@
 <svelte:head><title>Albums · Virgil</title></svelte:head>
 
 <div class="pt-safe" bind:this={masthead}>
-	{#if !reach.searching}<Masthead word="ALBUMS" />{/if}
+	<Masthead word="ALBUMS" />
 </div>
 
 <LibraryBar placeholder="Albums, artists, songs" count={library.loaded ? filtered.length : null}>

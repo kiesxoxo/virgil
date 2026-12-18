@@ -5,10 +5,8 @@ mod config;
 mod ctl;
 mod downloads;
 mod homekit;
-mod party;
 mod signal;
 mod sync;
-mod turns;
 mod web;
 mod ws;
 
@@ -74,7 +72,6 @@ async fn serve(config: Config, listener: TcpListener) -> anyhow::Result<()> {
 
     tokio::spawn(sync::run_mpd(app.clone()));
     tokio::spawn(sync::run_library(app.clone()));
-    tokio::spawn(sync::run_party(app.clone()));
     tokio::spawn(signal::run(app.clone()));
     tokio::spawn(downloads::run(app.clone()));
     if let Some(writes) = writes {

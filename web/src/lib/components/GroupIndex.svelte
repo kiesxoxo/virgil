@@ -1,11 +1,10 @@
 <script lang="ts">
 	import { ListEnd, Play } from '@lucide/svelte';
-	import { queue } from '../request.svelte.ts';
+	import { queue } from '../queue.ts';
 	import { NO_GENRE, totals as sum, type Group } from '../browse.ts';
 	import { TILE, fold, plural, span } from '../format.ts';
 	import { library } from '../library.svelte.ts';
 	import { contextMenu, type MenuItem } from '../menu.svelte.ts';
-	import { reach } from '../reach.svelte.ts';
 	import { search } from '../search.svelte.ts';
 	import { isBoolean, isView, store, stored, type View } from '../stored.ts';
 	import { Rows } from '../virtual.svelte.ts';
@@ -101,7 +100,7 @@
 <svelte:window bind:innerWidth={screenWidth} />
 
 <div class="pt-safe">
-	{#if !reach.searching}<Masthead word={kind === 'artist' ? 'ARTISTS' : 'GENRES'} />{/if}
+	<Masthead word={kind === 'artist' ? 'ARTISTS' : 'GENRES'} />
 </div>
 
 <LibraryBar placeholder="Search {title.toLowerCase()}" count={library.loaded ? shown.length : null}>

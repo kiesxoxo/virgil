@@ -7,7 +7,7 @@ AirPlay 2 (multi-room, no subscription).
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/phones-dark.png">
-    <img src="docs/screenshots/phones-light.png" alt="Virgil on a phone: the album grid, the Tuner, NTS radio with its live channels and mixtapes, and Now Playing">
+    <img src="docs/screenshots/phones-light.png" alt="Virgil’s Deck layout on a phone showing the album grid, Tuner, Queue and Now Playing">
   </picture>
 </p>
 
@@ -26,8 +26,8 @@ docker pull ghcr.io/kiesxoxo/virgil:latest
 - **virgild** owns everything else: the library index (SQLite + FTS5), artwork thumbnails, the
   queue UI, live state over WebSocket, what's on NTS, and who gets the DAC (local playback vs AirPlay).
 - **Web UI**: SvelteKit 3 (Svelte 5) SPA, embedded in the virgild binary. Browse by album,
-  artist or genre, search songs. Light and dark mode, built for phones first; installable to the
-  home screen.
+  artist or genre and search songs. On phones, Deck puts all six tabs at the bottom and page controls
+  just above the player. The app supports light and dark modes and installs on the home screen.
 - **The music** is only read. Tags, covers and files are another tool's job (Lidarr, say): covers
   come from a `cover.*` image in the album folder or a picture embedded in the files, as MPD reads them.
   With Lidarr set up, Virgil can still ask for music it doesn't have (see [Downloads](#downloads)).
@@ -89,42 +89,6 @@ virgild speaks HAP (HomeKit Accessory Protocol) on TCP port 51827 itself, and ad
 the Pi's avahi-daemon over D-Bus. If the accessory was removed from the Home app while Virgil was
 offline, use *Reset* in Settings so it can be added again.
 
-## The request line
-
-Friends can queue music from their own phones. Open the line from the Queue page (the phone key) or
-*Settings › Request line*; guests scan its QR code, say who's calling, and get a **call sign**, their
-letters on a square of their colour, which marks everything they request.
-
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/request-line-dark.png">
-    <img src="docs/screenshots/request-line-light.png" alt="The request line on a phone: a guest calling in, the queue with everyone's call signs and an album request as one block, Now Playing with a dedication and who asked for it, and the Aircheck with the night's awards and set list">
-  </picture>
-</p>
-
-- **Requests take turns.** Each request is one turn, one per person per round, so nobody's album
-  buries everyone else's songs. An album stays whole and shows in the queue as one block.
-- **Hosts and guests.** Devices that were using Virgil before the line opened are hosts and keep every
-  control. Guests request, take back their own requests, cheer, and vote to skip (half the room, at
-  least two); whoever picked a song can always skip it. Hosts choose the rules: take turns or not,
-  whether guests may pause, and how skipping works. While the line is open nothing replaces the
-  queue: PLAY becomes REQUEST, and hosts' menus add *Play now*.
-- **Dedications** come with a request and show big on Now Playing when it comes on.
-- **Big screen** (`/screen`) is for an iPad on a stand: what's on, who asked for it, what's next,
-  and the code to scan.
-- **Aircheck** (`/aircheck`) is the night's set list, with who picked what and a few awards, and copies
-  as text for the group chat.
-
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/big-screen-dark.png">
-    <img src="docs/screenshots/big-screen-light.png" alt="The big screen on an iPad: the song on air with its dedication and who requested it, the next requests with their call signs, and a QR code to scan to request">
-  </picture>
-</p>
-
-Who picked what is kept in `party.json` in the data directory, and survives restarts of MPD and
-Virgil. There are no passwords: like the rest of the API, it trusts the network it is on.
-
 ## Downloads
 
 With [Lidarr](https://lidarr.audio) set up, Virgil can get music the library doesn't have, and
@@ -144,9 +108,8 @@ indexers (Soulseek through slskdpp, torrents, whatever it has) and grabs the bes
 quality profile. Lidarr only deals in albums, so a single song comes from Soulseek: slskdpp searches,
 Virgil picks the file (the title, the length within three seconds, the formats you allow, the album's
 own folder, then a free slot and a fast connection), and Lidarr's manual import files it into its
-album. Anyone may start a download, guests on the request line too; *Settings › Downloads* shows how
-each is going. Downloads are kept in `downloads.json` in the data directory and pick up where they
-were after a restart.
+album. Track progress in *Settings › Downloads*. Virgil saves downloads in `downloads.json` in the
+data directory and resumes them after a restart.
 
 Lidarr's root folder has to be the folder MPD plays from, under any name, and Lidarr has to see
 slskdpp's downloads (its remote path mapping for slskdpp). For Docker, set in `compose.yaml`:
@@ -299,7 +262,7 @@ POST   /api/player/{play,pause,toggle,stop,next,previous}
 POST   /api/player/seek            {"seconds": 42}
 POST   /api/player/modes           {"repeat": true, "random": false, "single": false, "consume": false}
 GET    /api/queue
-POST   /api/queue                  {"album": "<id>", "uris": [], "mode": "append|next|replace", "play": true, "start": "<uri>", "note": "…"}
+POST   /api/queue                  {"album": "<id>", "uris": [], "mode": "append|next|replace", "play": true, "start": "<uri>"}
 DELETE /api/queue                  (clear)
 DELETE /api/queue/{id}
 POST   /api/queue/{id}/play
@@ -320,23 +283,14 @@ GET    /api/downloads
 POST   /api/downloads                     {"album": "<mbid>", "track": <Lidarr track id>?}   202
 POST   /api/downloads/{id}/retry
 DELETE /api/downloads/{id}                (off the list; stops a song's transfer)
-DELETE /api/queue/requests/{request}   (what is left of a request)
-GET    /api/people/me             PUT {"name", "sign", "color", "join"?}
-POST   /api/people/me/link        {"person": "<id>"}
-POST   /api/people/{id}/host      {"host": true}
-DELETE /api/people/{id}
-POST   /api/party                 {"open": true, "rules": {"takeTurns": true, "guestsPause": true, "skip": "vote|free|off"}}
-POST   /api/party/{skip,cheer}
-GET    /api/party/aircheck
 POST   /api/sources/{name}/{acquire,release}
 GET    /art/{key}-{300,600,1000}.jpg     immutable
 ```
 
 For repeated songs, `POST /api/queue` accepts `startIndex`, the zero-based position within the added songs.
-It takes precedence over `start`. Opening the request line requires a registered host.
+It takes precedence over `start`.
 
-Each browser sends a random device token in `x-virgil-token` (`?token=` on the WebSocket); that is
-how the request line knows who is who. `POST /api/queue` answers with where the songs landed
+`POST /api/queue` returns the new queue IDs, position and estimated wait in seconds
 (`{"ids", "position", "ahead"}`). The API has no authentication; keep the Pi on a trusted network.
 
 ## Releasing

@@ -12,7 +12,7 @@ use std::os::unix::fs::OpenOptionsExt;
 use std::path::PathBuf;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU32, Ordering};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use anyhow::{Context, anyhow, bail};
 use serde::{Deserialize, Serialize};
@@ -25,7 +25,10 @@ use virgil_fetch::slskdpp::Slskdpp;
 use virgil_fetch::{paths, pick};
 
 use crate::config::{LidarrConfig, SlskdppConfig};
-use crate::party::now;
+
+fn now() -> u32 {
+    SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs() as u32)
+}
 
 /// What the runner needs from the rest of Virgil; tests stand in for it.
 pub trait Host: Sync {
@@ -244,7 +247,7 @@ impl Fetcher {
     }
 
     /// Starts getting an album or a song, or returns the download already doing it.
-    pub async fn start(&self, request: &DownloadRequest, by: Option<String>) -> anyhow::Result<Download> {
+    pub async fn start(&self, request: &DownloadRequest) -> anyhow::Result<Download> {
         let kind = if request.track.is_some() { DownloadKind::Song } else { DownloadKind::Album };
         if kind == DownloadKind::Song && self.slskdpp.is_none() {
             bail!("Virgil isn't set up to download single songs (it needs slskdpp)");
@@ -275,7 +278,6 @@ impl Fetcher {
                 state: DownloadState::Adding,
                 progress: None,
                 note: None,
-                by,
                 album_id: None,
                 started: now(),
                 updated: now(),
