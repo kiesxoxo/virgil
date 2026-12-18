@@ -625,6 +625,9 @@ pub struct AddRequest {
     #[serde(rename = "startIndex")]
     #[ts(optional)]
     pub start_index: Option<u32>,
+    // Set false to skip the queue duration estimate and return zero for ahead.
+    #[ts(optional)]
+    pub estimate: Option<bool>,
 }
 
 /// Position and wait time for the added songs.

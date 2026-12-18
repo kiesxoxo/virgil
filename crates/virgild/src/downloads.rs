@@ -397,7 +397,7 @@ impl Fetcher {
                 }
                 job.files_before = Some(have);
                 // Lidarr may still be working on an earlier request, including after a restart.
-                if !self.lidarr.queue(&[album]).await?.is_empty() {
+                if !self.lidarr.active_queue(&[album]).await?.is_empty() {
                     job.step = Step::Queue { gone: None };
                     return Ok(Flow::Next);
                 }
@@ -409,7 +409,7 @@ impl Fetcher {
             }
             Step::Grab { command, since, ended } => {
                 let album = job.album.context("no album")?;
-                if !self.lidarr.queue(&[album]).await?.is_empty() {
+                if !self.lidarr.active_queue(&[album]).await?.is_empty() {
                     job.step = Step::Queue { gone: None };
                     return Ok(Flow::Next);
                 }
@@ -445,23 +445,11 @@ impl Fetcher {
             }
             Step::Queue { gone } => {
                 let album = job.album.context("no album")?;
-                let queue = self.lidarr.queue(&[album]).await?;
+                let queue = self.lidarr.active_queue(&[album]).await?;
                 // A rejected release can remain in the queue alongside its replacement.
-                let Some(item) = queue
-                    .iter()
-                    .filter(|item| {
-                        !matches!(
-                            item.tracked_download_state.as_deref(),
-                            Some("downloadFailed" | "downloadFailedPending")
-                        )
-                    })
-                    .min_by_key(|item| {
-                        matches!(
-                            item.tracked_download_state.as_deref(),
-                            Some("importBlocked" | "importFailed" | "ignored")
-                        )
-                    })
-                else {
+                let Some(item) = queue.iter().min_by_key(|item| {
+                    matches!(item.tracked_download_state.as_deref(), Some("importBlocked" | "importFailed" | "ignored"))
+                }) else {
                     if self.arrived(album, job.files_before).await? {
                         job.step = Step::Rescan;
                         return Ok(Flow::Next);
@@ -541,7 +529,7 @@ impl Fetcher {
         let albums = self.lidarr.albums(&[album]).await?;
         let known = albums.iter().find(|a| a.id == album).context("Waiting for the album in Lidarr")?;
         let stats = known.statistics.context("Waiting for Lidarr's track counts")?;
-        Ok((stats.track_file_count, stats.track_count, known.monitored))
+        Ok((stats.track_file_count, stats.total_track_count, known.monitored))
     }
 
     /// Music came in: Lidarr has more of the album than before the search, or all of it. A release

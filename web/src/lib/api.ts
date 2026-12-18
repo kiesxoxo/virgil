@@ -54,7 +54,7 @@ export const api = {
 	seek: (seconds: number) => post('/api/player/seek', { seconds }),
 	modes: (modes: ModesRequest) => post('/api/player/modes', modes),
 
-	add: (req: AddRequest) => postJson<Added>('/api/queue', req),
+	add: (req: AddRequest) => postJson<Added>('/api/queue', { estimate: false, ...req }),
 	clear: () => call('DELETE', '/api/queue').then(() => undefined),
 	remove: (id: number) => call('DELETE', `/api/queue/${id}`).then(() => undefined),
 	playItem: (id: number) => post(`/api/queue/${id}/play`),

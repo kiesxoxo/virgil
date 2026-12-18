@@ -41,11 +41,11 @@ fn album_json(fake: &Fake) -> Value {
         "foreignAlbumId": ALBUM,
         "albumType": "Album",
         "releaseDate": "2009-10-26T00:00:00Z",
-        "monitored": false,
+        "monitored": !fake.monitored.is_empty(),
         "artistId": 1,
         "artist": { "id": 1, "artistName": "Emptyset", "foreignArtistId": "050092ae", "path": "/data/Music/Emptyset" },
         "remoteCover": "https://images.lidarr.audio/cover.jpg",
-        "statistics": { "trackFileCount": if fake.complete { 2 } else { u32::from(fake.song_in) }, "trackCount": 2 },
+        "statistics": { "trackFileCount": if fake.complete { 2 } else { u32::from(fake.song_in) }, "trackCount": if fake.complete || !fake.monitored.is_empty() { 2 } else { u32::from(fake.song_in) }, "totalTrackCount": 2 },
     })
 }
 
@@ -57,6 +57,7 @@ fn lidarr(fake: Shared) -> Router {
                 Json(json!([{ "id": 1, "path": "/data/Music", "defaultQualityProfileId": 2, "defaultMetadataProfileId": 1 }]))
             }),
         )
+        .route("/api/v1/artist/lookup", get(|| async { Json(json!([])) }))
         .route("/api/v1/album/lookup", get(|State(f): State<Shared>| async move { Json(json!([album_json(&f.lock().unwrap())])) }))
         .route(
             "/api/v1/album",
@@ -389,4 +390,40 @@ async fn an_existing_track_cannot_confirm_the_new_tracks_are_indexed() {
     let jobs = fetcher.jobs.lock().unwrap();
     let Step::Link { uri, .. } = &jobs[0].step else { panic!("expected to be waiting for MPD") };
     assert!(uri.ends_with("02 Flame.flac"));
+}
+
+#[tokio::test]
+async fn unmonitored_partial_album_is_searched_and_shown_as_incomplete() {
+    let fake = Shared::default();
+    fake.lock().unwrap().has_album = true;
+    fake.lock().unwrap().song_in = true;
+    let fetcher = fetcher(&fake, Patience::default()).await;
+    let library = Library::default();
+    let results = crate::catalog::search(&fetcher, &library, "Emptyset").await.unwrap();
+    assert_eq!((results.albums[0].have, results.albums[0].total), (1, 2));
+    fetcher.start(&DownloadRequest { album: ALBUM.into() }).await.unwrap();
+    fetcher.round(&library).await;
+    assert_eq!(fake.lock().unwrap().monitored.len(), 1);
+    assert_eq!(fake.lock().unwrap().commands.len(), 1);
+    assert_eq!(only(&fetcher).state, DownloadState::Searching);
+}
+
+#[tokio::test]
+async fn failed_downloads_do_not_suppress_a_fresh_search() {
+    let fake = Shared::default();
+    fake.lock().unwrap().has_album = true;
+    fake.lock().unwrap().command_running = true;
+    fake.lock().unwrap().queue = vec![
+        json!({"id":1,"albumId":158,"trackedDownloadState":"downloadFailed"}),
+        json!({"id":2,"albumId":158,"trackedDownloadState":"downloadFailedPending"}),
+    ];
+    let fetcher = fetcher(&fake, Patience { grab: 0, ..Patience::default() }).await;
+    let library = Library::default();
+    fetcher.start(&DownloadRequest { album: ALBUM.into() }).await.unwrap();
+    fetcher.round(&library).await;
+    assert_eq!(fake.lock().unwrap().commands.len(), 1);
+    assert_eq!(only(&fetcher).state, DownloadState::Searching);
+    fake.lock().unwrap().queue.push(json!({"id":3,"albumId":158,"trackedDownloadState":"downloading"}));
+    fetcher.round(&library).await;
+    assert_eq!(only(&fetcher).state, DownloadState::Downloading);
 }

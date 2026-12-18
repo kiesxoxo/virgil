@@ -44,7 +44,7 @@ pub async fn discography(fetcher: &Fetcher, host: &impl Host, id: &str, add: boo
     let mut albums: Vec<CatalogAlbum> = found
         .iter()
         .map(|a| {
-            let mut entry = entry(a, a.statistics.map_or((0, 0), |s| (s.track_file_count, s.track_count)));
+            let mut entry = entry(a, a.statistics.map_or((0, 0), |s| (s.track_file_count, s.total_track_count)));
             entry.artist = artist.artist_name.clone();
             entry
         })
@@ -63,7 +63,7 @@ async fn albums(fetcher: &Fetcher, host: &impl Host, term: &str) -> anyhow::Resu
         .map(|album| {
             // Lookups carry no statistics; Lidarr's own copy does.
             let stats = known.get(&album.id).and_then(|a| a.statistics);
-            entry(album, stats.map_or((0, 0), |s| (s.track_file_count, s.track_count)))
+            entry(album, stats.map_or((0, 0), |s| (s.track_file_count, s.total_track_count)))
         })
         .collect();
     link(fetcher, host, &mut albums, &found).await?;
@@ -93,7 +93,7 @@ pub async fn artist(fetcher: &Fetcher, name: &str, folder: Option<&str>) -> anyh
     let albums = albums
         .iter()
         .map(|a| {
-            let mut entry = entry(a, a.statistics.map_or((0, 0), |s| (0, s.track_count)));
+            let mut entry = entry(a, a.statistics.map_or((0, 0), |s| (0, s.total_track_count)));
             entry.artist = artist.artist_name.clone();
             entry
         })

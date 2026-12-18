@@ -9,4 +9,4 @@ album?: string, mode: AddMode, play: boolean,
 /**
  * One of the added URIs to start playback at (defaults to the first).
  */
-start?: string, startIndex?: number, };
+start?: string, startIndex?: number, estimate?: boolean, };

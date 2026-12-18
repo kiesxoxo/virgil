@@ -187,7 +187,7 @@ async fn add(State(app): State<App>, Json(req): Json<AddRequest>) -> ApiResult<J
         Some(_) => return Err(ApiError::bad_request("startIndex outside added songs")),
         None => req.start.and_then(|start| uris.iter().position(|uri| *uri == start)).unwrap_or(0),
     };
-    let added = app.add(&uris, req.mode, req.play, start).await?;
+    let added = app.add(&uris, req.mode, req.play, start, req.estimate.unwrap_or(true)).await?;
     Ok(Json(added))
 }
 

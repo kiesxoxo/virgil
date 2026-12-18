@@ -250,14 +250,21 @@ impl App {
         }
     }
 
-    pub async fn add(&self, uris: &[String], mode: AddMode, play: bool, start: usize) -> Result<Added, ApiError> {
+    pub async fn add(
+        &self,
+        uris: &[String],
+        mode: AddMode,
+        play: bool,
+        start: usize,
+        estimate: bool,
+    ) -> Result<Added, ApiError> {
         let edit = self.queue_edit.lock().await;
         let (at, position, ahead) = if mode == AddMode::Replace {
             (None, 1, 0.0)
         } else {
             let status = self.mpd.status().await?;
             let next = status.song_pos.map(|pos| pos + 1);
-            let remaining = if next.is_some() { (status.duration - status.elapsed).max(0.0) } else { 0.0 };
+            let remaining = if estimate && next.is_some() { (status.duration - status.elapsed).max(0.0) } else { 0.0 };
             if mode == AddMode::Next && next.is_some() {
                 (next, 1, remaining)
             } else {
@@ -265,7 +272,7 @@ impl App {
                 let from = next.unwrap_or(0);
                 let count = status.queue_length.saturating_sub(from);
                 let mut ahead = remaining;
-                if count > 0 && !play {
+                if needs_playlist(count, play, estimate) {
                     ahead += self.mpd.queue().await?.iter().skip(from as usize).map(|item| item.duration).sum::<f64>();
                 }
                 (None, count + 1, ahead)
@@ -464,4 +471,16 @@ async fn run_shell(command: &str) {
         Ok(Err(e)) => warn!("`{command}` failed to start: {e}"),
         Err(_) => warn!("`{command}` timed out"),
     }
+}
+
+fn needs_playlist(upcoming: u32, play: bool, estimate: bool) -> bool {
+    estimate && !play && upcoming > 0
+}
+
+#[test]
+fn append_only_reads_the_playlist_for_requested_wait_times() {
+    assert!(!needs_playlist(1000, false, false));
+    assert!(needs_playlist(1000, false, true));
+    assert!(!needs_playlist(1000, true, true));
+    assert!(!needs_playlist(0, false, true));
 }

@@ -72,7 +72,8 @@ pub struct Album {
 #[serde(rename_all = "camelCase")]
 pub struct Statistics {
     pub track_file_count: u32,
-    pub track_count: u32,
+    /// Unlike trackCount, includes missing tracks even when the album is unmonitored.
+    pub total_track_count: u32,
 }
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]
@@ -353,10 +354,13 @@ impl Lidarr {
     }
 
     /// Lidarr's downloads of these albums.
-    pub async fn queue(&self, albums: &[u32]) -> anyhow::Result<Vec<QueueItem>> {
+    pub async fn active_queue(&self, albums: &[u32]) -> anyhow::Result<Vec<QueueItem>> {
         let query: Vec<_> = albums.iter().map(|id| ("albumIds", id.to_string())).collect();
         let mut items: Vec<QueueItem> = self.get("queue/details", &query).await?;
-        items.retain(|item| item.album_id.is_some_and(|id| albums.contains(&id)));
+        items.retain(|item| {
+            item.album_id.is_some_and(|id| albums.contains(&id))
+                && !matches!(item.tracked_download_state.as_deref(), Some("downloadFailed" | "downloadFailedPending"))
+        });
         Ok(items)
     }
 }
@@ -422,7 +426,7 @@ mod tests {
     #[test]
     fn reads_albums_and_tracks() {
         let albums: Vec<Album> = serde_json::from_str(ALBUMS).unwrap();
-        assert_eq!(albums[0].statistics, Some(Statistics { track_file_count: 6, track_count: 6 }));
+        assert_eq!(albums[0].statistics, Some(Statistics { track_file_count: 6, total_track_count: 6 }));
         assert_eq!(albums[1].statistics.unwrap().track_file_count, 0);
         assert!(albums[0].cover().is_some());
 
