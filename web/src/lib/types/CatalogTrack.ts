@@ -2,7 +2,7 @@
 
 export type CatalogTrack = { 
 /**
- * Lidarr's track id: how a download names the song.
+ * Lidarr's track id.
  */
 id: number, title: string, disc: number, number: number, 
 /**

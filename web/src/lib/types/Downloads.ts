@@ -2,13 +2,9 @@
 import type { Download } from "./Download";
 
 /**
- * Downloads from Lidarr and slskdpp, when Virgil is set up for them.
+ * Album downloads through Lidarr.
  */
 export type Downloads = { 
-/**
- * Single songs can be downloaded too (slskdpp is set up).
- */
-songs: boolean, 
 /**
  * Newest first.
  */

@@ -52,7 +52,7 @@ class Hub {
 	outputs = $state.raw<Outputs>({ outputs: [], newCards: [] });
 	/** The Apple Home switch; null when HomeKit is off. */
 	homekit = $state.raw<HomekitStatus | null>(null);
-	/** Downloads through Lidarr and slskdpp; null when Virgil isn't set up for them. */
+	/** Downloads through Lidarr; null when Virgil isn't set up for them. */
 	downloads = $state.raw<Downloads | null>(null);
 
 	#receivedAt = $state(0);

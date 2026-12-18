@@ -2610,12 +2610,9 @@ name = "virgil-fetch"
 version = "0.16.3"
 dependencies = [
  "anyhow",
- "axum",
  "reqwest",
  "serde",
  "serde_json",
- "tokio",
- "tracing",
  "virgil-core",
 ]
 

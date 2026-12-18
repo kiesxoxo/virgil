@@ -31,10 +31,3 @@ port = 51827
 # url = "http://nas:8686"
 # api_key = "…"            # Lidarr › Settings › General › API Key
 # root = "/data/Music"     # only if Lidarr has more than one root folder
-
-# Single songs too: slskdpp gets the file from Soulseek and Lidarr files it into its album.
-# [slskdpp]
-# url = "http://nas:5030"
-# api_key = "…"            # slskdpp › Settings › API keys
-# downloads = "/data/Downloads/slskdpp"   # slskdpp's downloads folder, as Lidarr sees it
-# formats = ["flac"]       # file types to take, best first

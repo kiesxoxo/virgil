@@ -2,7 +2,7 @@
 
 import type { Download } from './types/Download.ts';
 
-type Status = Pick<Download, 'kind' | 'state' | 'progress' | 'note'>;
+type Status = Pick<Download, 'state' | 'progress' | 'note'>;
 
 const percent = (progress: number) => `${Math.floor(progress * 100)}%`;
 
@@ -35,7 +35,7 @@ export function describe(d: Status): string {
 		case 'adding':
 			return 'Lidarr is adding it';
 		case 'searching':
-			return d.kind === 'album' ? 'Lidarr is looking for a release' : 'Asking around on Soulseek';
+			return 'Lidarr is looking for a release';
 		case 'waiting':
 			return 'Waiting its turn';
 		case 'downloading':
@@ -45,7 +45,7 @@ export function describe(d: Status): string {
 		case 'done':
 			return 'In the library';
 		case 'notFound':
-			return d.kind === 'album' ? 'No release found yet' : 'Nobody has it right now';
+			return 'No release found yet';
 		case 'failed':
 			return 'It didn’t work';
 	}
@@ -57,7 +57,7 @@ export const finished = (d: Pick<Download, 'state'>) => d.state === 'done' || d.
 /** Went wrong or found nothing: worth another try. */
 export const retryable = (d: Pick<Download, 'state'>) => d.state === 'notFound' || d.state === 'failed';
 
-/** The latest download of a whole album (`track` null) or of one of its songs; `jobs` is newest first. */
-export function latest<T extends Pick<Download, 'album' | 'track'>>(jobs: T[], album: string, track: number | null = null): T | undefined {
-	return jobs.find((d) => d.album === album && d.track === track);
+/** Jobs are newest first. */
+export function latest<T extends Pick<Download, 'album'>>(jobs: T[], album: string): T | undefined {
+	return jobs.find((d) => d.album === album);
 }

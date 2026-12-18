@@ -12,7 +12,7 @@
 	let complete = $derived(album.total > 0 && album.have >= album.total);
 	let status = $derived.by(() => {
 		if (active) return badge(active);
-		if (complete) return 'In library';
+		if (complete) return album.albumId ? 'In library' : 'In Lidarr';
 		if (album.have) return `${album.have} of ${album.total}`;
 		return '';
 	});

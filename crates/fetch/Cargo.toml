@@ -1,6 +1,6 @@
 [package]
 name = "virgil-fetch"
-description = "Getting music the library doesn't have: Lidarr for albums, slskdpp (Soulseek) for single songs"
+description = "Lidarr catalogue and album downloads"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -11,8 +11,3 @@ virgil-core.workspace = true
 reqwest.workspace = true
 serde.workspace = true
 serde_json.workspace = true
-tokio.workspace = true
-tracing.workspace = true
-
-[dev-dependencies]
-axum.workspace = true

@@ -33,7 +33,7 @@ impl ApiError {
         Self { status: StatusCode::BAD_REQUEST, message: message.into() }
     }
 
-    /// A service Virgil relies on (NTS, Lidarr, slskdpp) didn't answer, or said no.
+    /// A service Virgil relies on (NTS, Lidarr) didn't answer, or said no.
     pub fn upstream(e: anyhow::Error) -> Self {
         Self { status: StatusCode::BAD_GATEWAY, message: format!("{e:#}") }
     }
@@ -97,7 +97,6 @@ pub fn router(app: App) -> Router {
         .route("/api/catalog/artist", get(catalog_artist))
         .route("/api/catalog/artists/{id}", get(catalog_artist_albums).post(follow_artist))
         .route("/api/catalog/albums/{id}", get(catalog_album))
-        .route("/api/catalog/albums/{id}/tracks", post(catalog_tracks))
         .route("/api/downloads", get(downloads).post(download))
         .route("/api/downloads/{id}", delete(dismiss_download))
         .route("/api/downloads/{id}/retry", post(retry_download))
@@ -294,12 +293,7 @@ async fn follow_artist(State(app): State<App>, Path(id): Path<String>) -> ApiRes
 
 /// An album from Lidarr's catalogue, with its tracks once Lidarr has it.
 async fn catalog_album(State(app): State<App>, Path(id): Path<String>) -> ApiResult<Json<CatalogAlbum>> {
-    catalog::album(fetcher(&app)?, &app, &id, false).await.map(Json).map_err(ApiError::upstream)
-}
-
-/// An album's tracks, having Lidarr add the album (wanting nothing) if it hasn't got it.
-async fn catalog_tracks(State(app): State<App>, Path(id): Path<String>) -> ApiResult<Json<CatalogAlbum>> {
-    catalog::album(fetcher(&app)?, &app, &id, true).await.map(Json).map_err(ApiError::upstream)
+    catalog::album(fetcher(&app)?, &app, &id).await.map(Json).map_err(ApiError::upstream)
 }
 
 /// One of Virgil's albums as Lidarr has it: every track, and which are missing.
@@ -315,7 +309,7 @@ async fn downloads(State(app): State<App>) -> ApiResult<Json<Downloads>> {
     Ok(Json(fetcher(&app)?.downloads()))
 }
 
-/// Starts getting an album or a song. Anyone may: the library only grows.
+/// Starts getting a whole album. Anyone may: the library only grows.
 async fn download(State(app): State<App>, Json(req): Json<DownloadRequest>) -> ApiResult<(StatusCode, Json<Download>)> {
     let fetcher = fetcher(&app)?;
     let started = fetcher.start(&req).await.map_err(ApiError::upstream)?;
@@ -330,10 +324,10 @@ async fn retry_download(State(app): State<App>, Path(id): Path<u32>) -> ApiResul
     Ok(Json(download))
 }
 
-/// Takes a download off the list (and stops it, for a song).
+/// Takes a download off the list.
 async fn dismiss_download(State(app): State<App>, Path(id): Path<u32>) -> ApiResult {
     let fetcher = fetcher(&app)?;
-    if !fetcher.dismiss(id).await {
+    if !fetcher.dismiss(id) {
         return Err(ApiError::not_found("no such download"));
     }
     app.set_downloads(fetcher.downloads());

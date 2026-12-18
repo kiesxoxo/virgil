@@ -1,5 +1,5 @@
 //! Lidarr's API (v1): its catalogue (backed by MusicBrainz through Lidarr's metadata server), what it
-//! has, searches, its download queue and imports. Authenticated with `X-Api-Key`.
+//! has, searches, its download queue and import status. Authenticated with `X-Api-Key`.
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -59,8 +59,6 @@ pub struct Album {
     pub release_date: Option<String>,
     #[serde(default)]
     pub monitored: bool,
-    #[serde(default)]
-    pub artist_id: u32,
     pub artist: Option<Artist>,
     /// Only in lists of albums Lidarr has, not in lookups.
     pub statistics: Option<Statistics>,
@@ -68,8 +66,6 @@ pub struct Album {
     pub images: Vec<Image>,
     /// Only in lookups.
     pub remote_cover: Option<String>,
-    #[serde(default)]
-    pub releases: Vec<Release>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
@@ -84,16 +80,6 @@ pub struct Statistics {
 pub struct Image {
     pub cover_type: String,
     pub remote_url: Option<String>,
-}
-
-#[derive(Debug, Clone, PartialEq, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Release {
-    pub id: u32,
-    #[serde(default)]
-    pub monitored: bool,
-    #[serde(default)]
-    pub track_count: u32,
 }
 
 impl Album {
@@ -119,11 +105,6 @@ impl Album {
 
     pub fn artist_name(&self) -> &str {
         self.artist.as_ref().map_or("", |a| a.artist_name.as_str())
-    }
-
-    /// The release whose tracks Lidarr is matching files against.
-    pub fn monitored_release(&self) -> Option<u32> {
-        self.releases.iter().find(|r| r.monitored).map(|r| r.id)
     }
 }
 
@@ -230,31 +211,18 @@ impl QueueItem {
         if let Some(error) = self.error_message.as_deref().filter(|e| !e.is_empty()) {
             return Some(error.to_string());
         }
-        let messages: Vec<&str> =
-            self.status_messages.iter().flat_map(|m| m.messages.iter().map(String::as_str)).collect();
-        (!messages.is_empty()).then(|| messages.join(" "))
+        // An album mismatch often repeats the same reason for every track.
+        let mut messages = Vec::new();
+        for message in self.status_messages.iter().flat_map(|m| &m.messages) {
+            if !message.is_empty() && !messages.contains(&message.as_str()) {
+                messages.push(message.as_str());
+            }
+        }
+        if messages.is_empty() {
+            return self.status_messages.iter().find(|m| !m.title.is_empty()).map(|m| m.title.clone());
+        }
+        Some(messages.join(" "))
     }
-}
-
-/// A file Lidarr's manual import found, with its guess at what it is.
-#[derive(Debug, Clone, PartialEq, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ManualImportItem {
-    pub path: String,
-    #[serde(default)]
-    pub album_release_id: u32,
-    /// Passed back as it came.
-    #[serde(default)]
-    pub quality: Value,
-    #[serde(default)]
-    pub rejections: Vec<Rejection>,
-}
-
-#[derive(Debug, Clone, PartialEq, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Rejection {
-    #[serde(default)]
-    pub reason: String,
 }
 
 /// Where a new artist goes and how Lidarr treats it: a root folder's defaults.
@@ -387,50 +355,10 @@ impl Lidarr {
     /// Lidarr's downloads of these albums.
     pub async fn queue(&self, albums: &[u32]) -> anyhow::Result<Vec<QueueItem>> {
         let query: Vec<_> = albums.iter().map(|id| ("albumIds", id.to_string())).collect();
-        self.get("queue/details", &query).await
+        let mut items: Vec<QueueItem> = self.get("queue/details", &query).await?;
+        items.retain(|item| item.album_id.is_some_and(|id| albums.contains(&id)));
+        Ok(items)
     }
-
-    /// The audio files in `folder` (as Lidarr sees it), with what Lidarr makes of them.
-    pub async fn import_candidates(&self, folder: &str) -> anyhow::Result<Vec<ManualImportItem>> {
-        let query = [("folder", folder.to_string()), ("filterExistingFiles", "false".into())];
-        self.get("manualimport", &query).await
-    }
-
-    /// Files one file as one track of an album, moving it into the library.
-    pub async fn import(&self, file: &ImportFile) -> anyhow::Result<Command> {
-        self.send(reqwest::Method::POST, "command", &import_command(file)).await
-    }
-}
-
-/// One file for [`Lidarr::import`]: exactly which track it is.
-#[derive(Debug, Clone, PartialEq)]
-pub struct ImportFile {
-    pub path: String,
-    pub artist: u32,
-    pub album: u32,
-    pub release: u32,
-    pub track: u32,
-    pub quality: Value,
-}
-
-/// A `ManualImport` command. Lidarr imports what it is told without re-checking the match, so one
-/// song goes into its album even though the rest is missing.
-pub fn import_command(file: &ImportFile) -> Value {
-    json!({
-        "name": "ManualImport",
-        "importMode": "move",
-        "replaceExistingFiles": false,
-        "files": [{
-            "path": file.path,
-            "artistId": file.artist,
-            "albumId": file.album,
-            "albumReleaseId": file.release,
-            "trackIds": [file.track],
-            "quality": file.quality,
-            "indexerFlags": 0,
-            "disableReleaseSwitching": true,
-        }],
-    })
 }
 
 /// An artist lookup result made into an artist for Lidarr to add, to list their albums: it wants
@@ -446,13 +374,11 @@ pub fn new_artist(lookup: &Value, placement: &Placement) -> Value {
     artist
 }
 
-/// A lookup result made into an album for Lidarr to add. Lidarr starts no search for it: the caller
-/// does that, or just wants the tracklist. An artist Lidarr doesn't have yet is added too, set to
-/// want only this album (when `wanted`) and nothing that comes out later, rather than a whole
-/// discography.
-pub fn new_album(lookup: &Value, placement: &Placement, wanted: bool) -> Value {
+/// Add a monitored album. Virgil starts the search after Lidarr reads its tracks.
+/// A new artist only monitors the requested album.
+pub fn new_album(lookup: &Value, placement: &Placement) -> Value {
     let mut album = lookup.clone();
-    album["monitored"] = json!(wanted);
+    album["monitored"] = json!(true);
     album["addOptions"] = json!({ "searchForNewAlbum": false });
     let artist = &mut album["artist"];
     if artist["id"].as_u64().unwrap_or(0) == 0 {
@@ -464,7 +390,7 @@ pub fn new_album(lookup: &Value, placement: &Placement, wanted: bool) -> Value {
         artist["monitorNewItems"] = json!("none");
         artist["addOptions"] = json!({
             "monitor": "none",
-            "albumsToMonitor": if wanted { vec![foreign] } else { Vec::new() },
+            "albumsToMonitor": [foreign],
             "monitored": true,
             "searchForMissingAlbums": false,
         });
@@ -498,7 +424,6 @@ mod tests {
         let albums: Vec<Album> = serde_json::from_str(ALBUMS).unwrap();
         assert_eq!(albums[0].statistics, Some(Statistics { track_file_count: 6, track_count: 6 }));
         assert_eq!(albums[1].statistics.unwrap().track_file_count, 0);
-        assert_eq!(albums[0].monitored_release(), Some(1));
         assert!(albums[0].cover().is_some());
 
         let tracks: Vec<Track> = serde_json::from_str(TRACKS).unwrap();
@@ -540,7 +465,7 @@ mod tests {
         album["artist"]["id"] = json!(0);
         let placement = Placement { root: "/data/Music".into(), quality_profile: 2, metadata_profile: 1 };
 
-        let added = new_album(&album, &placement, true);
+        let added = new_album(&album, &placement);
         assert_eq!(added["monitored"], json!(true));
         assert_eq!(added["addOptions"]["searchForNewAlbum"], json!(false));
         let artist = &added["artist"];
@@ -550,13 +475,8 @@ mod tests {
         assert_eq!(artist["addOptions"]["monitor"], json!("none"));
         assert_eq!(artist["addOptions"]["albumsToMonitor"], json!(["452ede5d-70a2-45ab-993d-cab9ecd47cb4"]));
 
-        // Just for its tracklist: nothing wanted.
-        let quiet = new_album(&album, &placement, false);
-        assert_eq!(quiet["monitored"], json!(false));
-        assert_eq!(quiet["artist"]["addOptions"]["albumsToMonitor"], json!([]));
-
         // An artist Lidarr has keeps its own settings.
-        let known = new_album(&lookup[1], &placement, true);
+        let known = new_album(&lookup[1], &placement);
         assert!(known["artist"].get("addOptions").is_none());
         assert_eq!(known["artist"]["monitorNewItems"], json!("all"));
     }
@@ -572,24 +492,5 @@ mod tests {
         assert_eq!(artist["addOptions"]["searchForMissingAlbums"], json!(false));
         let read: Artist = serde_json::from_value(lookup).unwrap();
         assert_eq!((read.id, read.disambiguation.as_str()), (0, "UK dubstep"));
-    }
-
-    #[test]
-    fn imports_one_track() {
-        let file = ImportFile {
-            path: "/data/Downloads/slskdpp/Ash/01 Flint.flac".into(),
-            artist: 1,
-            album: 158,
-            release: 9,
-            track: 1001,
-            quality: json!({"quality": {"id": 6, "name": "FLAC"}}),
-        };
-        let command = import_command(&file);
-        assert_eq!(command["name"], json!("ManualImport"));
-        assert_eq!(command["importMode"], json!("move"));
-        let sent = &command["files"][0];
-        assert_eq!(sent["trackIds"], json!([1001]));
-        assert_eq!(sent["albumReleaseId"], json!(9));
-        assert_eq!(sent["quality"]["quality"]["name"], json!("FLAC"));
     }
 }

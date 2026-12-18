@@ -91,10 +91,8 @@ offline, use *Reset* in Settings so it can be added again.
 
 ## Downloads
 
-With [Lidarr](https://lidarr.audio) set up, Virgil can get music the library doesn't have, and
-with [slskdpp](https://github.com/kiesxoxo/slskdpp) single songs too. Virgil still never writes to
-the music: Lidarr finds, tags, names and files everything, and Virgil rescans the folder once it's in
-(a network share tells MPD nothing).
+Virgil requests whole albums through [Lidarr](https://lidarr.audio). Lidarr manages the music
+files and Virgil rescans the folder after import. Missing tracks are listed for reference.
 
 - **Search** the library (albums or artists) and, below the results, *Find “…” to download* looks
   the words up in Lidarr's catalogue (MusicBrainz, through Lidarr's metadata server): artists and
@@ -103,28 +101,31 @@ the music: Lidarr finds, tags, names and files everything, and Virgil rescans th
 - **Artist pages** list *Not in library*: the albums Lidarr knows by them that you have none of.
 - **Album pages** list the songs that are *Missing*, when Lidarr says the album has more.
 
-An album downloads whole: Lidarr adds it (and its artist, set to want only this album), searches its
-indexers (Soulseek through slskdpp, torrents, whatever it has) and grabs the best release for its
-quality profile. Lidarr only deals in albums, so a single song comes from Soulseek: slskdpp searches,
-Virgil picks the file (the title, the length within three seconds, the formats you allow, the album's
-own folder, then a free slot and a fast connection), and Lidarr's manual import files it into its
-album. Track progress in *Settings › Downloads*. Virgil saves downloads in `downloads.json` in the
-data directory and resumes them after a restart.
+For a whole album, Virgil asks Lidarr to monitor it and follows any download already in its queue.
+If needed, Lidarr searches its indexers (including Soulseek through slskdpp, when configured) and
+chooses a release for its quality profile.
 
-Lidarr's root folder has to be the folder MPD plays from, under any name, and Lidarr has to see
-slskdpp's downloads (its remote path mapping for slskdpp). For Docker, set in `compose.yaml`:
+Track progress in *Settings › Downloads*. Virgil saves album requests in the data directory
+in `downloads.json` and resumes them after a restart.
+
+If a release finishes downloading but Lidarr rejects it, review the match in *Lidarr › Activity ›
+Queue*. After correcting the import, use *Try again* in Virgil. Virgil checks what Lidarr already
+has and rescans the music folder. If MPD didn't pick up the files, retrying the rescan skips the
+download. For an incomplete album, *Downloads* shows how many tracks Lidarr imported.
+
+Configure slskdpp in Lidarr if you use it. Virgil ignores old slskdpp settings and skips saved
+single-song jobs. Transfers already running in slskdpp can be managed there.
+
+Lidarr's root folder must be the folder MPD plays from, under any name. For Docker, set these
+variables in `compose.yaml`.
 
 | Variable | |
 |---|---|
 | `LIDARR_URL` | e.g. `http://nas:8686`; downloads are off without it |
 | `LIDARR_API_KEY` | Lidarr › Settings › General › API Key |
 | `LIDARR_ROOT` | Lidarr's root folder for this library, if it has more than one |
-| `SLSKDPP_URL` | e.g. `http://nas:5030`; single songs are off without it |
-| `SLSKDPP_API_KEY` | slskdpp › Settings › API keys |
-| `SLSKDPP_DOWNLOADS` | slskdpp's downloads folder as Lidarr sees it, e.g. `/data/Downloads/slskdpp` |
-| `SLSKDPP_FORMATS` | file types to take, best first (`flac`; `flac,mp3` for more luck) |
 
-Natively, the `[lidarr]` and `[slskdpp]` sections of [deploy/virgild.toml](deploy/virgild.toml) do the same.
+For native installs, see the Lidarr section of [deploy/virgild.toml](deploy/virgild.toml).
 
 ## Layout
 
@@ -133,7 +134,7 @@ crates/core        wire types; `cargo test -p virgil-core` regenerates web/src/l
 crates/engine-mpd  MPD protocol client and typed commands (the playback-engine seam)
 crates/library     MPD database → SQLite projection, search, artwork cache
 crates/radio       NTS: live channels, Infinite Mixtapes, HLS relay
-crates/fetch       Lidarr and slskdpp clients; which Soulseek file is the song
+crates/fetch       Lidarr catalogue and album downloads
 crates/homekit     the Apple Home switch (HAP over IP)
 crates/virgild     the daemon: HTTP API, WebSocket, DAC arbitration, signal path, embedded UI
 web/               SvelteKit 3 app (Tailwind 4, Lucide icons)
@@ -278,11 +279,10 @@ GET    /api/catalog/artists/{mbid}        every album Lidarr has of an artist
 POST   /api/catalog/artists/{mbid}        the same, having Lidarr follow them (wanting nothing) to list them
 GET    /api/catalog/artist?name=…         Lidarr's albums by an artist that the library has none of
 GET    /api/catalog/albums/{mbid}         one album (MusicBrainz release group), tracks once Lidarr has it
-POST   /api/catalog/albums/{mbid}/tracks  the same, having Lidarr add it (wanting nothing) to read its tracks
 GET    /api/downloads
-POST   /api/downloads                     {"album": "<mbid>", "track": <Lidarr track id>?}   202
+POST   /api/downloads                     {"album": "<mbid>"}   202
 POST   /api/downloads/{id}/retry
-DELETE /api/downloads/{id}                (off the list; stops a song's transfer)
+DELETE /api/downloads/{id}                (remove from the list, Lidarr carries on)
 POST   /api/sources/{name}/{acquire,release}
 GET    /art/{key}-{300,600,1000}.jpg     immutable
 ```

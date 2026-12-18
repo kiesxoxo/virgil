@@ -1,17 +1,7 @@
-//! Getting music the library doesn't have, without Virgil ever writing to it.
-//!
-//! [Lidarr](https://lidarr.audio) owns the library: it finds albums (through its indexers, which
-//! may include Soulseek through slskdpp), tags, names and files them. It only knows whole albums,
-//! so a single song comes from [slskdpp](https://github.com/kiesxoxo/slskdpp), a Soulseek client,
-//! and Lidarr's manual import files it into its album.
-//!
-//! This crate is the two HTTP clients and the pure parts: choosing which Soulseek file is the
-//! song, and mapping paths between Lidarr, slskdpp and MPD.
+//! Lidarr catalogue, album downloads and paths relative to MPD.
 
 pub mod lidarr;
 pub mod paths;
-pub mod pick;
-pub mod slskdpp;
 
 use std::time::Duration;
 
@@ -48,7 +38,7 @@ async fn answer<T: DeserializeOwned>(service: &str, response: reqwest::Result<re
 }
 
 /// The message in an error body: Lidarr's `{"message"}` or list of validation failures
-/// (`[{"errorMessage"}]`), slskdpp's `{"error"}`, or short plain text.
+/// (`[{"errorMessage"}]`), `{"error"}`, or short plain text.
 fn error_message(body: &str) -> Option<String> {
     let json: serde_json::Value = match serde_json::from_str(body) {
         Ok(json) => json,
@@ -75,10 +65,7 @@ mod tests {
         assert_eq!(error_message(lidarr).unwrap(), "Search for 'x' failed. Unable to communicate with LidarrAPI.");
         let invalid = r#"[{"propertyName":"Path","errorMessage":"Path is already configured"},{"errorMessage":"Bad"}]"#;
         assert_eq!(error_message(invalid).unwrap(), "Path is already configured; Bad");
-        assert_eq!(
-            error_message(r#"{"error":"not connected to the Soulseek server"}"#).unwrap(),
-            "not connected to the Soulseek server"
-        );
+        assert_eq!(error_message(r#"{"error":"Indexer unavailable"}"#).unwrap(), "Indexer unavailable");
         assert_eq!(error_message("Unauthorized").unwrap(), "Unauthorized");
         assert_eq!(error_message("<html>…</html>"), None);
         assert_eq!(error_message(""), None);

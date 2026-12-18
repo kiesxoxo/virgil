@@ -465,7 +465,7 @@ pub struct CatalogAlbum {
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct CatalogTrack {
-    /// Lidarr's track id: how a download names the song.
+    /// Lidarr's track id.
     pub id: u32,
     pub title: String,
     pub disc: u32,
@@ -507,24 +507,14 @@ pub struct ArtistCatalog {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "lowercase")]
-#[ts(export)]
-pub enum DownloadKind {
-    /// A whole album, through Lidarr.
-    Album,
-    /// One song from Soulseek, filed into its album by Lidarr.
-    Song,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub enum DownloadState {
     /// Lidarr is adding the album and reading its tracklist.
     Adding,
-    /// Looking for it: Lidarr through its indexers, or Soulseek.
+    /// Looking for it: Lidarr through its indexers.
     Searching,
-    /// In someone's upload queue.
+    /// Waiting in Lidarr’s download queue.
     Waiting,
     Downloading,
     /// Lidarr is filing it into the library.
@@ -542,51 +532,40 @@ impl DownloadState {
     }
 }
 
-/// Getting an album or a song the library doesn't have.
+/// A whole-album request. The album is a MusicBrainz release group ID.
+/// Once indexed, album_id links to Virgil's library. Progress runs from 0 to 1.
+/// The note gives queue details or errors. Both timestamps are Unix seconds.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct Download {
     pub id: u32,
-    pub kind: DownloadKind,
-    /// The album, as in `CatalogAlbum::id`.
     pub album: String,
-    /// The song, as in `CatalogTrack::id`.
-    pub track: Option<u32>,
-    /// The song's title, or the album's.
     pub title: String,
     pub artist: String,
-    pub album_title: String,
     pub cover: Option<String>,
     pub state: DownloadState,
-    /// 0 to 1, while downloading.
     pub progress: Option<f32>,
-    /// More about the state: a place in a queue, what went wrong.
     pub note: Option<String>,
-    /// Virgil's album, once the music is in.
     pub album_id: Option<String>,
-    /// Unix times.
     pub started: u32,
     pub updated: u32,
 }
 
-/// Downloads from Lidarr and slskdpp, when Virgil is set up for them.
+/// Album downloads through Lidarr.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, TS)]
 #[ts(export)]
 pub struct Downloads {
-    /// Single songs can be downloaded too (slskdpp is set up).
-    pub songs: bool,
     /// Newest first.
     pub jobs: Vec<Download>,
 }
 
-/// `POST /api/downloads`: an album, or one song of it.
+/// `POST /api/downloads` requests a whole album.
 #[derive(Debug, Clone, Deserialize, TS)]
+#[serde(deny_unknown_fields)]
 #[ts(export)]
 pub struct DownloadRequest {
     pub album: String,
-    #[ts(optional)]
-    pub track: Option<u32>,
 }
 
 /// Pushed over `/api/ws`. `hello` carries the full state; the rest replace one slice of it.

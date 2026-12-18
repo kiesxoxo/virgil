@@ -29,9 +29,9 @@ pub struct Config {
     pub homekit: Option<HomekitConfig>,
     /// Lidarr, to find and download albums the library doesn't have. Off without this section.
     pub lidarr: Option<LidarrConfig>,
-    /// slskdpp, to download single songs from Soulseek; Lidarr files them into their album, so
-    /// this needs `[lidarr]` too.
-    pub slskdpp: Option<SlskdppConfig>,
+    /// Accept legacy configs without retaining the obsolete API key.
+    #[serde(rename = "slskdpp")]
+    pub old_slskdpp: Option<serde::de::IgnoredAny>,
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]
@@ -63,24 +63,6 @@ pub struct LidarrConfig {
     pub root: Option<String>,
 }
 
-#[derive(Debug, Clone, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct SlskdppConfig {
-    /// Where slskdpp answers, e.g. `http://nas:5030`.
-    pub url: String,
-    /// An API key from slskdpp's Settings › API keys.
-    pub api_key: String,
-    /// slskdpp's downloads directory as Lidarr sees it (its remote path mapping for slskdpp).
-    pub downloads: String,
-    /// File types to take, best first.
-    #[serde(default = "default_formats")]
-    pub formats: Vec<String>,
-}
-
-fn default_formats() -> Vec<String> {
-    vec!["flac".into()]
-}
-
 impl Default for HomekitConfig {
     fn default() -> Self {
         Self { name: "Virgil".into(), port: 51827 }
@@ -99,7 +81,7 @@ impl Default for Config {
             sources: BTreeMap::new(),
             homekit: None,
             lidarr: None,
-            slskdpp: None,
+            old_slskdpp: None,
         }
     }
 }
@@ -134,14 +116,12 @@ mod tests {
     }
 
     #[test]
-    fn reads_lidarr_and_slskdpp() {
+    fn reads_lidarr_and_ignores_legacy_slskdpp() {
         let text = "[lidarr]\nurl = \"http://nas:8686\"\napi_key = \"k\"\n\n[slskdpp]\nurl = \"http://nas:5030\"\napi_key = \"s\"\ndownloads = \"/data/Downloads/slskdpp\"\n";
         let config: Config = toml::from_str(text).unwrap();
         let lidarr = config.lidarr.unwrap();
         assert_eq!((lidarr.url.as_str(), lidarr.root), ("http://nas:8686", None));
-        let slskdpp = config.slskdpp.unwrap();
-        assert_eq!(slskdpp.downloads, "/data/Downloads/slskdpp");
-        assert_eq!(slskdpp.formats, ["flac"]);
+        assert!(config.old_slskdpp.is_some());
         assert!(toml::from_str::<Config>("[lidarr]\nurl = \"http://nas:8686\"\n").is_err(), "the key is needed");
     }
 

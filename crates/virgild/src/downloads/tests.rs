@@ -1,19 +1,17 @@
-//! Downloads against stand-ins for Lidarr and slskdpp that answer like the real ones.
+//! Downloads against a stand-in for Lidarr.
 
-use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
-use axum::extract::{Path, Query, State};
+use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use serde_json::{Value, json};
 
 use super::*;
-use crate::config::{LidarrConfig, SlskdppConfig};
+use crate::config::LidarrConfig;
 
 const ALBUM: &str = "0cabe2ec-43d7-49dc-bb91-5a3bd1eb2a7a";
-const DOWNLOADED: &str = "/data/Downloads/slskdpp/Ash (2023)/01 - Flint.flac";
 const IN_LIBRARY: &str = "/data/Music/Emptyset/Emptyset (2009)/01 Flint.flac";
 
 /// What the stand-ins have, and what they were asked.
@@ -26,14 +24,12 @@ struct Fake {
     complete: bool,
     /// Lidarr has the first song's file.
     song_in: bool,
+    hide_files: bool,
+    command_running: bool,
     queue: Vec<Value>,
     added: Vec<Value>,
     monitored: Vec<Value>,
     commands: Vec<Value>,
-    searching: bool,
-    hits: Value,
-    transfers: Vec<Value>,
-    enqueued: Vec<Value>,
 }
 
 type Shared = Arc<Mutex<Fake>>;
@@ -49,7 +45,6 @@ fn album_json(fake: &Fake) -> Value {
         "artistId": 1,
         "artist": { "id": 1, "artistName": "Emptyset", "foreignArtistId": "050092ae", "path": "/data/Music/Emptyset" },
         "remoteCover": "https://images.lidarr.audio/cover.jpg",
-        "releases": [{ "id": 9, "monitored": true, "trackCount": 2 }],
         "statistics": { "trackFileCount": if fake.complete { 2 } else { u32::from(fake.song_in) }, "trackCount": 2 },
     })
 }
@@ -106,7 +101,13 @@ fn lidarr(fake: Shared) -> Router {
             "/api/v1/trackfile",
             get(|State(f): State<Shared>| async move {
                 let f = f.lock().unwrap();
-                let files = if f.complete || f.song_in { vec![json!({ "id": 77, "albumId": 158, "path": IN_LIBRARY })] } else { vec![] };
+                let mut files = Vec::new();
+                if !f.hide_files && (f.complete || f.song_in) {
+                    files.push(json!({ "id": 77, "albumId": 158, "path": IN_LIBRARY }));
+                }
+                if !f.hide_files && f.complete {
+                    files.push(json!({ "id": 78, "albumId": 158, "path": IN_LIBRARY.replace("01 Flint", "02 Flame") }));
+                }
                 Json(json!(files))
             }),
         )
@@ -120,51 +121,14 @@ fn lidarr(fake: Shared) -> Router {
         )
         .route(
             "/api/v1/command/{id}",
-            get(|Path(id): Path<u32>| async move {
+            get(|State(f): State<Shared>, Path(id): Path<u32>| async move {
+                if f.lock().unwrap().command_running {
+                    return Json(json!({ "id": id, "name": "x", "status": "started" }));
+                }
                 Json(json!({ "id": id, "name": "x", "status": "completed", "result": "successful" }))
             }),
         )
         .route("/api/v1/queue/details", get(|State(f): State<Shared>| async move { Json(json!(f.lock().unwrap().queue)) }))
-        .route(
-            "/api/v1/manualimport",
-            get(|Query(q): Query<HashMap<String, String>>| async move {
-                assert_eq!(q["folder"], "/data/Downloads/slskdpp/Ash (2023)");
-                Json(json!([{ "path": DOWNLOADED, "albumReleaseId": 0, "quality": { "quality": { "id": 6, "name": "FLAC" } },
-                              "rejections": [{ "reason": "Album match is not close enough" }] }]))
-            }),
-        )
-        .with_state(fake)
-}
-
-fn slskdpp(fake: Shared) -> Router {
-    Router::new()
-        .route(
-            "/api/v1/searches",
-            post(|Json(body): Json<Value>| async move {
-                assert_eq!(body["query"], "emptyset flint");
-                (StatusCode::CREATED, Json(json!({ "id": 5, "query": body["query"], "active": true })))
-            }),
-        )
-        .route(
-            "/api/v1/searches/{id}",
-            get(|State(f): State<Shared>| async move { Json(json!({ "id": 5, "active": f.lock().unwrap().searching })) })
-                .delete(|| async { StatusCode::NO_CONTENT }),
-        )
-        .route("/api/v1/searches/{id}/hits", get(|State(f): State<Shared>| async move { Json(f.lock().unwrap().hits.clone()) }))
-        .route(
-            "/api/v1/downloads",
-            get(|State(f): State<Shared>| async move { Json(json!(f.lock().unwrap().transfers)) }).post(
-                |State(f): State<Shared>, Json(body): Json<Value>| async move {
-                    let mut f = f.lock().unwrap();
-                    f.enqueued.push(body);
-                    let view = json!({ "id": 42, "folder": "Ash (2023)", "name": "01 - Flint.flac", "size": 100, "bytes": 0,
-                                       "state": "queued_remote", "queue_place": 2 });
-                    f.transfers = vec![view.clone()];
-                    (StatusCode::CREATED, Json(json!([view])))
-                },
-            ),
-        )
-        .route("/api/v1/downloads/{id}/cancel", post(|| async { StatusCode::NO_CONTENT }))
         .with_state(fake)
 }
 
@@ -179,6 +143,7 @@ async fn serve(router: Router) -> String {
 #[derive(Default)]
 struct Library {
     rescanned: Mutex<Vec<String>>,
+    offline: bool,
 }
 
 impl Host for Library {
@@ -188,20 +153,17 @@ impl Host for Library {
     }
 
     fn album_of(&self, uri: &str) -> Option<String> {
+        if self.offline {
+            return None;
+        }
         let rescanned = self.rescanned.lock().unwrap();
         (rescanned.iter().any(|f| uri.starts_with(&format!("{f}/")))).then(|| "a1b2".to_string())
     }
 }
 
 async fn fetcher(fake: &Shared, patience: Patience) -> Fetcher {
-    let lidarr = LidarrConfig { url: serve(super::tests::lidarr(fake.clone())).await, api_key: "k".into(), root: None };
-    let slskdpp = SlskdppConfig {
-        url: serve(super::tests::slskdpp(fake.clone())).await,
-        api_key: "s".into(),
-        downloads: "/data/Downloads/slskdpp/".into(),
-        formats: vec!["flac".into(), "mp3".into()],
-    };
-    Fetcher::new(&lidarr, Some(&slskdpp), None, patience).unwrap()
+    let lidarr = LidarrConfig { url: serve(lidarr(fake.clone())).await, api_key: "k".into(), root: None };
+    Fetcher::new(&lidarr, None, patience).unwrap()
 }
 
 fn only(fetcher: &Fetcher) -> Download {
@@ -216,19 +178,31 @@ async fn gets_an_album_through_lidarr() {
     let fetcher = fetcher(&fake, Patience::default()).await;
     let library = Library::default();
 
-    let started = fetcher.start(&DownloadRequest { album: ALBUM.into(), track: None }).await.unwrap();
+    let started = fetcher.start(&DownloadRequest { album: ALBUM.into() }).await.unwrap();
     assert_eq!((started.state, started.title.as_str()), (DownloadState::Adding, "Emptyset"));
     // Saved jobs from earlier versions include an optional requester ID.
     let job = fetcher.jobs.lock().unwrap()[0].clone();
     let mut saved = serde_json::to_value(&job).unwrap();
     saved["public"]["by"] = json!("legacy");
-    assert_eq!(serde_json::from_value::<Job>(saved).unwrap(), job);
+    saved.as_object_mut().unwrap().remove("existing_files");
+    saved["public"]["kind"] = json!("album");
+    saved["public"]["track"] = Value::Null;
+    let mut song = saved.clone();
+    song["public"]["kind"] = json!("song");
+    song["public"]["track"] = json!(1001);
+    let mut transfer = song.clone();
+    transfer["step"] = json!({"step":"transfer"});
+    let bytes = serde_json::to_vec(&[transfer, saved, song]).unwrap();
+    assert_eq!(album_jobs(&bytes).unwrap(), [job]);
 
     // Asking again gets the same download.
-    let again = fetcher.start(&DownloadRequest { album: ALBUM.into(), track: None }).await.unwrap();
+    let again = fetcher.start(&DownloadRequest { album: ALBUM.into() }).await.unwrap();
     assert_eq!(again.id, started.id);
 
-    // Lidarr grabs a release as soon as it searches.
+    // Ignore a different album. Lidarr grabs ours after the search.
+    fake.lock().unwrap().queue = vec![json!({"id": 8, "albumId": 999, "trackedDownloadState": "importFailed"})];
+    assert!(fetcher.round(&library).await);
+    assert_eq!(only(&fetcher).state, DownloadState::Searching);
     fake.lock().unwrap().queue = vec![json!({ "id": 3, "albumId": 158, "size": 400.0, "sizeleft": 100.0,
                                               "status": "downloading", "trackedDownloadState": "downloading" })];
     assert!(fetcher.round(&library).await);
@@ -262,11 +236,12 @@ async fn an_album_that_comes_in_short_is_still_in() {
     let fetcher = fetcher(&fake, Patience::default()).await;
     let library = Library::default();
 
-    fetcher.start(&DownloadRequest { album: ALBUM.into(), track: None }).await.unwrap();
+    fetcher.start(&DownloadRequest { album: ALBUM.into() }).await.unwrap();
     fake.lock().unwrap().queue = vec![json!({ "id": 3, "albumId": 158, "size": 400.0, "sizeleft": 0.0,
                                               "status": "completed", "trackedDownloadState": "importing" })];
     fetcher.round(&library).await;
     assert_eq!(only(&fetcher).state, DownloadState::Importing);
+    assert!(fake.lock().unwrap().commands.is_empty(), "follow the existing grab");
 
     // The release Lidarr found lacked a track: one of two came in.
     {
@@ -278,6 +253,7 @@ async fn an_album_that_comes_in_short_is_still_in() {
     assert_eq!(*library.rescanned.lock().unwrap(), ["Emptyset"], "rescanned all the same");
     fetcher.round(&library).await;
     assert_eq!(only(&fetcher).state, DownloadState::Done);
+    assert!(only(&fetcher).note.unwrap().contains("1 of 2"));
 }
 
 #[tokio::test]
@@ -287,7 +263,7 @@ async fn an_album_nobody_has_stays_wanted() {
     let fetcher = fetcher(&fake, Patience { grab: 0, ..Patience::default() }).await;
     let library = Library::default();
 
-    fetcher.start(&DownloadRequest { album: ALBUM.into(), track: None }).await.unwrap();
+    fetcher.start(&DownloadRequest { album: ALBUM.into() }).await.unwrap();
     fetcher.round(&library).await;
     let download = only(&fetcher);
     assert_eq!(download.state, DownloadState::NotFound);
@@ -302,82 +278,115 @@ async fn an_album_nobody_has_stays_wanted() {
 }
 
 #[tokio::test]
-async fn gets_a_song_from_soulseek_into_its_album() {
-    let fake = Shared::default();
-    {
-        let mut fake = fake.lock().unwrap();
-        fake.has_album = true;
-        fake.searching = true;
-        fake.hits = serde_json::from_str(include_str!("../../../fetch/tests/fixtures/hits.json")).unwrap();
-    }
-    let fetcher = fetcher(&fake, Patience { answers: 0, ..Patience::default() }).await;
-    let library = Library::default();
-
-    let started = fetcher.start(&DownloadRequest { album: ALBUM.into(), track: Some(1001) }).await.unwrap();
-    assert_eq!(
-        (started.kind, started.title.as_str(), started.album_title.as_str()),
-        (DownloadKind::Song, "Flint", "Emptyset")
-    );
-
-    fetcher.round(&library).await; // searches
-    fetcher.round(&library).await; // takes the best answer, waits in their queue
-    let download = only(&fetcher);
-    assert_eq!((download.state, download.note.as_deref()), (DownloadState::Waiting, Some("2nd in their queue")));
-    assert_eq!(fake.lock().unwrap().enqueued[0]["username"], json!("ola"));
-
-    fake.lock().unwrap().transfers[0]["state"] = json!("completed");
-    fetcher.round(&library).await;
-    assert_eq!(only(&fetcher).state, DownloadState::Importing);
-    let import = fake.lock().unwrap().commands.last().cloned().unwrap();
-    assert_eq!(import["name"], json!("ManualImport"));
-    let file = &import["files"][0];
-    assert_eq!(file["path"], json!(DOWNLOADED));
-    assert_eq!((file["trackIds"].clone(), file["albumReleaseId"].clone()), (json!([1001]), json!(9)));
-    assert_eq!(file["quality"]["quality"]["name"], json!("FLAC"));
-
-    fake.lock().unwrap().song_in = true;
-    fetcher.round(&library).await; // imported: rescans
-    fetcher.round(&library).await; // the library has it
-    let download = only(&fetcher);
-    assert_eq!((download.state, download.album_id.as_deref()), (DownloadState::Done, Some("a1b2")));
-}
-
-#[tokio::test]
-async fn songs_need_the_album_in_lidarr() {
-    let fake = Shared::default();
-    let fetcher = fetcher(&fake, Patience::default()).await;
-    let error = fetcher.start(&DownloadRequest { album: ALBUM.into(), track: Some(1001) }).await.unwrap_err();
-    assert!(error.to_string().contains("Open the album first"));
-}
-
-#[test]
-fn ordinals() {
-    assert_eq!(
-        [1, 2, 3, 4, 11, 12, 13, 21, 22, 103].map(ordinal),
-        ["1st", "2nd", "3rd", "4th", "11th", "12th", "13th", "21st", "22nd", "103rd"]
-    );
-}
-
-#[tokio::test]
 async fn dismissed_worker_cannot_overwrite_a_new_download() {
     let fake = Shared::default();
     let pause = Arc::new(tokio::sync::Notify::new());
     fake.lock().unwrap().has_album = true;
     fake.lock().unwrap().pause = Some(pause.clone());
     let f = fetcher(&fake, Patience::default()).await;
-    let a = f.start(&DownloadRequest { album: ALBUM.into(), track: None }).await.unwrap();
+    let a = f.start(&DownloadRequest { album: ALBUM.into() }).await.unwrap();
     let lib = Library::default();
     tokio::time::timeout(Duration::from_secs(5), async {
         tokio::join!(f.round(&lib), async {
             while fake.lock().unwrap().monitored.is_empty() {
                 tokio::task::yield_now().await;
             }
-            f.dismiss(a.id).await;
-            f.start(&DownloadRequest { album: ALBUM.into(), track: Some(1001) }).await.unwrap();
+            f.dismiss(a.id);
+            f.start(&DownloadRequest { album: ALBUM.into() }).await.unwrap();
             pause.notify_one();
         });
     })
     .await
     .unwrap();
-    assert_eq!(only(&f).track, Some(1001));
+    assert_ne!(only(&f).id, a.id);
+    assert_eq!(only(&f).state, DownloadState::Adding);
+}
+
+#[tokio::test]
+async fn rejected_release_needs_review_then_retry_finds_the_manual_import() {
+    let fake = Shared::default();
+    let problem = "Album match is not close enough: 62.6 % vs 80 % [album id, tracks]";
+    fake.lock().unwrap().queue = vec![json!({
+        "id": 3, "albumId": 158, "status": "completed", "trackedDownloadState": "importFailed",
+        "statusMessages": [
+            {"title": "Missing tracks", "messages": []},
+            {"title": "01.flac", "messages": [problem]}, {"title": "02.flac", "messages": [problem]}
+        ]
+    })];
+    let fetcher = fetcher(&fake, Patience::default()).await;
+    let library = Library::default();
+    let job = fetcher.start(&DownloadRequest { album: ALBUM.into() }).await.unwrap();
+    assert!(!fetcher.round(&library).await);
+    let failed = only(&fetcher);
+    assert_eq!(failed.state, DownloadState::Failed);
+    let note = failed.note.unwrap();
+    assert!(note.contains("Lidarr"));
+    assert_eq!(note.matches(problem).count(), 1);
+    fake.lock().unwrap().complete = true;
+    let monitored = fake.lock().unwrap().monitored.len();
+    fetcher.retry(job.id).unwrap();
+    assert!(fetcher.round(&library).await);
+    assert!(!fetcher.round(&library).await);
+    assert_eq!(only(&fetcher).state, DownloadState::Done);
+    assert!(fake.lock().unwrap().commands.is_empty());
+    assert_eq!(fake.lock().unwrap().monitored.len(), monitored, "rescanning leaves monitoring alone");
+}
+
+#[tokio::test]
+async fn waits_for_files_then_retries_just_the_rescan_if_mpd_did_not_index_them() {
+    let fake = Shared::default();
+    let fetcher = fetcher(&fake, Patience { library: 0, ..Patience::default() }).await;
+    let mut library = Library { offline: true, ..Library::default() };
+    let job = fetcher.start(&DownloadRequest { album: ALBUM.into() }).await.unwrap();
+    fetcher.round(&library).await;
+    fake.lock().unwrap().complete = true;
+    fake.lock().unwrap().hide_files = true;
+    assert!(fetcher.round(&library).await);
+    assert_eq!(only(&fetcher).state, DownloadState::Importing);
+    assert!(library.rescanned.lock().unwrap().is_empty());
+    fake.lock().unwrap().hide_files = false;
+    assert!(fetcher.round(&library).await);
+    assert!(!fetcher.round(&library).await);
+    assert_eq!(only(&fetcher).state, DownloadState::Failed);
+    assert!(only(&fetcher).note.unwrap().contains("MPD"));
+
+    library.offline = false;
+    fetcher.retry(job.id).unwrap();
+    assert!(fetcher.round(&library).await);
+    assert!(!fetcher.round(&library).await);
+    assert_eq!(only(&fetcher).state, DownloadState::Done);
+    assert_eq!(fake.lock().unwrap().commands.len(), 1);
+    assert_eq!(library.rescanned.lock().unwrap().len(), 2);
+}
+
+#[tokio::test]
+async fn stalled_lidarr_search_stops_waiting() {
+    let fake = Shared::default();
+    fake.lock().unwrap().command_running = true;
+    let fetcher = fetcher(&fake, Patience { command: 0, ..Patience::default() }).await;
+    fetcher.start(&DownloadRequest { album: ALBUM.into() }).await.unwrap();
+    assert!(!fetcher.round(&Library::default()).await);
+    assert_eq!(only(&fetcher).state, DownloadState::Failed);
+}
+
+#[test]
+fn rejects_single_song_requests() {
+    assert!(serde_json::from_value::<DownloadRequest>(json!({"album": ALBUM, "track": 1001})).is_err());
+    assert!(serde_json::from_value::<DownloadRequest>(json!({"album": ALBUM})).is_ok());
+}
+
+#[tokio::test]
+async fn an_existing_track_cannot_confirm_the_new_tracks_are_indexed() {
+    let fake = Shared::default();
+    fake.lock().unwrap().has_album = true;
+    fake.lock().unwrap().song_in = true;
+    let fetcher = fetcher(&fake, Patience::default()).await;
+    let library = Library::default();
+    fetcher.start(&DownloadRequest { album: ALBUM.into() }).await.unwrap();
+    fetcher.round(&library).await;
+    fake.lock().unwrap().complete = true;
+    fetcher.round(&library).await;
+    let jobs = fetcher.jobs.lock().unwrap();
+    let Step::Link { uri, .. } = &jobs[0].step else { panic!("expected to be waiting for MPD") };
+    assert!(uri.ends_with("02 Flame.flac"));
 }

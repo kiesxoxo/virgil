@@ -8,8 +8,7 @@
 
 {#if !downloads.jobs.length}
 	<p class="border-b border-line px-3 py-2.5 text-[13px] text-muted">
-		Search the library for something it doesn’t have, or open an artist or an album with songs missing, to download from
-		Lidarr{downloads.songs ? ' and Soulseek' : ''}.
+		Request whole albums through Lidarr from search results, artist pages or albums with missing tracks.
 	</p>
 {/if}
 {#each downloads.jobs as job (job.id)}
@@ -18,8 +17,8 @@
 		<Cover art={null} src={job.cover} class="w-14 shrink-0 self-stretch" />
 		<div class="min-w-0 flex-1 px-3 py-2">
 			<div class="truncate text-sm font-medium">{job.title}</div>
-			<div class="truncate text-xs text-muted">{job.kind === 'song' ? `${job.artist} · ${job.albumTitle}` : job.artist}</div>
-			<div class="label mt-1 truncate text-[10.5px] {job.state === 'failed' ? 'text-warn' : done ? 'text-muted' : 'text-accent'}">{describe(job)}</div>
+			<div class="truncate text-xs text-muted">{job.artist}</div>
+			<div class="label mt-1 wrap-anywhere text-[10.5px] {job.state === 'failed' ? 'text-warn' : done ? 'text-muted' : 'text-accent'}">{describe(job)}</div>
 			{#if job.progress != null && !done}
 				<div class="mt-1.5 h-[3px] bg-surface-2"><div class="h-full bg-accent" style:width="{job.progress * 100}%"></div></div>
 			{/if}
@@ -35,8 +34,8 @@
 		<button
 			type="button"
 			class="press grid w-11 shrink-0 place-items-center border-l border-line text-muted"
-			title={done ? 'Remove from the list' : job.kind === 'song' ? 'Stop' : 'Remove from the list (Lidarr carries on)'}
-			aria-label={done ? 'Remove from the list' : 'Stop'}
+			title={done ? 'Remove from the list' : 'Remove from the list (Lidarr carries on)'}
+			aria-label="Remove from the list"
 			onclick={() => downloads.dismiss(job.id)}
 		>
 			<X class="size-4" />

@@ -88,21 +88,15 @@ async fn serve(config: Config, listener: TcpListener) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// Downloads, when Lidarr is set up (and single songs, when slskdpp is too).
+/// Album downloads through Lidarr.
 fn downloads_from(config: &Config) -> anyhow::Result<Option<downloads::Fetcher>> {
-    let Some(lidarr) = &config.lidarr else {
-        if config.slskdpp.is_some() {
-            warn!("[slskdpp] is set up without [lidarr], which files the songs it downloads; downloads stay off");
-        }
-        return Ok(None);
-    };
+    if config.old_slskdpp.is_some() {
+        warn!("Virgil only requests albums through Lidarr. Remove [slskdpp] from the config.");
+    }
+    let Some(lidarr) = &config.lidarr else { return Ok(None) };
     let path = config.data_dir.join("downloads.json");
-    let fetcher = downloads::Fetcher::new(lidarr, config.slskdpp.as_ref(), Some(path), downloads::Patience::default())?;
-    info!(
-        "downloads through Lidarr at {}{}",
-        lidarr.url,
-        if config.slskdpp.is_some() { ", songs through slskdpp" } else { "" }
-    );
+    let fetcher = downloads::Fetcher::new(lidarr, Some(path), downloads::Patience::default())?;
+    info!("Album downloads through Lidarr at {}", lidarr.url);
     Ok(Some(fetcher))
 }
 

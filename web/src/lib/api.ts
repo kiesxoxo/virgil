@@ -78,8 +78,6 @@ export const api = {
 	/** Albums Lidarr has of an artist that the library has none of. */
 	catalogArtist: (name: string) => peek<ArtistCatalog>(`/api/catalog/artist?name=${encodeURIComponent(name)}`),
 	catalogAlbum: (id: string) => peek<CatalogAlbum>(`/api/catalog/albums/${encodeURIComponent(id)}`),
-	/** The album's tracks; Lidarr adds the album (wanting nothing) to read them. */
-	catalogTracks: (id: string) => postJson<CatalogAlbum>(`/api/catalog/albums/${encodeURIComponent(id)}/tracks`),
 	download: (req: DownloadRequest) => postJson<Download>('/api/downloads', req),
 	retryDownload: (id: number) => postJson<Download>(`/api/downloads/${id}/retry`),
 	dismissDownload: (id: number) => call('DELETE', `/api/downloads/${id}`).then(() => undefined),

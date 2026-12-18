@@ -48,7 +48,7 @@ pub struct Inner {
     /// The HomeKit accessory, when enabled and running.
     pub homekit: Option<Switch>,
     pub events: broadcast::Sender<ServerEvent>,
-    /// Downloads through Lidarr and slskdpp, when set up.
+    /// Downloads through Lidarr, when set up.
     pub fetch: Option<Fetcher>,
     snapshot: RwLock<Snapshot>,
     arbiter: Mutex<Arbiter>,

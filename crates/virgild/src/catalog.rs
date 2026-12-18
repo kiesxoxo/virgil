@@ -7,7 +7,7 @@ use std::collections::HashMap;
 use anyhow::{Context, anyhow};
 use virgil_core::{ArtistCatalog, CatalogAlbum, CatalogArtist, CatalogResults, CatalogTrack};
 use virgil_fetch::lidarr::{Album, Track};
-use virgil_fetch::{paths, pick};
+use virgil_fetch::paths;
 
 use crate::downloads::{Fetcher, Host};
 
@@ -75,12 +75,12 @@ async fn albums(fetcher: &Fetcher, host: &impl Host, term: &str) -> anyhow::Resu
 pub async fn artist(fetcher: &Fetcher, name: &str, folder: Option<&str>) -> anyhow::Result<ArtistCatalog> {
     let root = fetcher.placement().await?.root;
     let artists = fetcher.artists().await?;
-    let wanted = pick::words(name);
+    let wanted = words(name);
     let by_path = folder.map(|f| format!("{root}/{f}"));
     let artist = artists
         .iter()
         .find(|a| by_path.as_deref().is_some_and(|p| a.path.trim_end_matches('/') == p))
-        .or_else(|| artists.iter().find(|a| pick::words(&a.artist_name) == wanted));
+        .or_else(|| artists.iter().find(|a| words(&a.artist_name) == wanted));
     let Some(artist) = artist else { return Ok(ArtistCatalog::default()) };
     let mut albums: Vec<Album> = fetcher
         .lidarr
@@ -101,17 +101,14 @@ pub async fn artist(fetcher: &Fetcher, name: &str, folder: Option<&str>) -> anyh
     Ok(ArtistCatalog { known: true, albums })
 }
 
-/// One album with its tracks. Lidarr only knows the tracks of albums it has, so with `add` an album
-/// it doesn't have is added (and its artist, if need be) without wanting anything, just to read them.
-pub async fn album(fetcher: &Fetcher, host: &impl Host, id: &str, add: bool) -> anyhow::Result<CatalogAlbum> {
+fn words(text: &str) -> Vec<String> {
+    text.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).map(str::to_lowercase).collect()
+}
+
+/// One album, with tracks when Lidarr already knows it.
+pub async fn album(fetcher: &Fetcher, host: &impl Host, id: &str) -> anyhow::Result<CatalogAlbum> {
     let lookup = fetcher.lidarr.lookup_album(id).await?.ok_or_else(|| anyhow!("Lidarr doesn't know that album"))?;
-    let mut album: Album = serde_json::from_value(lookup.clone()).context("reading Lidarr's album")?;
-    if album.id == 0 && add {
-        let placement = fetcher.placement().await?;
-        let added = fetcher.lidarr.add_album(&virgil_fetch::lidarr::new_album(&lookup, &placement, false)).await?;
-        fetcher.artists_changed().await;
-        album.id = added.id;
-    }
+    let album: Album = serde_json::from_value(lookup).context("reading Lidarr's album")?;
     with_tracks(fetcher, host, &album).await
 }
 
