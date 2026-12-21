@@ -1,6 +1,8 @@
 <script lang="ts">
-	import { Airplay, AudioLines, Check, Contrast, Download, House, Library, LoaderCircle, Monitor, Moon, RefreshCw, RotateCw, Sun, TriangleAlert, Usb } from '@lucide/svelte';
+	import { Airplay, AudioLines, Check, Contrast, Download, EyeOff, House, Library, LoaderCircle, Monitor, Moon, RefreshCw, RotateCw, Sun, TriangleAlert, Usb } from '@lucide/svelte';
 	import DownloadsPanel from '#lib/components/DownloadsPanel.svelte';
+	import PairSpeaker from '#lib/components/PairSpeaker.svelte';
+	import type { Speaker } from '#lib/types/Speaker.ts';
 	import Masthead from '#lib/components/Masthead.svelte';
 	import SignalPathCard from '#lib/components/SignalPathCard.svelte';
 	import { api } from '#lib/api.ts';
@@ -28,13 +30,31 @@
 
 	let outputs = $derived(hub.outputs.outputs);
 	let newCards = $derived(hub.outputs.newCards);
-	let switching = $state<number | null>(null);
-	let restarting = $state(false);
+	let sender = $derived(hub.outputs.sender);
+	let switching = $state<number | string | null>(null);
+	let pairing = $state<Speaker | null>(null);
+	let hidden = $derived(Object.entries(sender?.hidden ?? {}));
 
-	async function selectOutput(id: number) {
+	async function hideRoom(id: string, hide: boolean) {
 		switching = id;
 		try {
-			await api.selectOutput(id);
+			await api.hideSpeaker(id, hide);
+		} finally {
+			switching = null;
+		}
+	}
+
+	let restarting = $state(false);
+
+	async function selectOutput(id: number | string, enable = true) {
+		switching = id;
+		try {
+			await (typeof id === 'string' ? api.selectSpeaker(id, enable) : api.selectOutput(id));
+		} catch {
+			// The API reports errors. A first connection can reveal a pairing requirement.
+			if (typeof id === 'string' && enable) {
+				pairing = sender?.speakers?.find((s) => s.id === id && s.needs_auth_key) ?? null;
+			}
 		} finally {
 			switching = null;
 		}
@@ -66,6 +86,8 @@
 	const resetting = new Confirm();
 	const resetHomekit = () => api.resetHomekit().then(() => toasts.done('Virgil can be added to a home again'));
 </script>
+
+{#if pairing}<PairSpeaker speaker={pairing} close={() => pairing = null} />{/if}
 
 <svelte:head><title>Settings · Virgil</title></svelte:head>
 
@@ -100,19 +122,18 @@
 
 			<section class="border-line md:overflow-hidden md:border">
 				{@render heading('Output', AudioLines)}
-				{#if outputs.length > 1 || newCards.length}
-					<div class="divide-y divide-line border-b border-line" role="radiogroup" aria-label="Output device">
+				{#if outputs.length > 1 || newCards.length || sender}
+					<div class="divide-y divide-line border-b border-line" role="group" aria-label="Output device">
 						{#each outputs as output (output.id)}
 							<button
 								type="button"
-								role="radio"
-								aria-checked={output.enabled}
-								class="press flex hover:bg-surface aria-checked:bg-surface/50 min-h-14 w-full items-center justify-between gap-4 px-3 text-left"
+								aria-pressed={output.enabled}
+								class="press flex hover:bg-surface aria-pressed:bg-surface/50 min-h-14 w-full items-center justify-between gap-4 px-3 text-left"
 								disabled={switching !== null}
 								onclick={() => !output.enabled && selectOutput(output.id)}
 							>
 								<span class="min-w-0">
-									<span class="block truncate text-[15px] font-semibold leading-[18px]">{output.label}</span>
+									<span class="block truncate text-[15px] font-semibold leading-[18px]">{output.label}{sender ? ' · Local only' : ''}</span>
 									{#if output.label !== output.name}
 										<span class="block truncate text-xs leading-4 text-muted">{output.name}</span>
 									{/if}
@@ -124,6 +145,69 @@
 								{/if}
 							</button>
 						{/each}
+						{#if sender}
+							<div class="px-3 py-3">
+								<h3 class="label text-[11px]">Multi-room</h3>
+								<p class="mt-1 text-sm text-muted">Add rooms to play in sync with the local output at 16-bit / 44.1 kHz. Clear all rooms for direct playback.</p>
+							</div>
+							{#each sender.speakers ?? [] as speaker (speaker.id)}
+								{@const checked = sender.active && speaker.selected}
+								{@const needsPair = speaker.needs_auth_key && !checked}
+								<div class="flex">
+									<button
+										type="button"
+										role={needsPair ? undefined : 'checkbox'}
+										aria-checked={needsPair ? undefined : checked}
+										disabled={switching !== null}
+										onclick={() => needsPair ? pairing = speaker : selectOutput(speaker.id, !checked)}
+										class="press flex min-h-14 min-w-0 flex-1 items-center gap-3 px-3 text-left hover:bg-surface aria-checked:bg-surface/50"
+									>
+										<Airplay class="size-4 shrink-0 text-muted" />
+										<span class="min-w-0 flex-1">
+											<span class="block truncate text-[15px] font-semibold">{speaker.name}</span>
+											<span class="block text-xs text-muted">{needsPair ? 'Pairing required' : 'AirPlay'}</span>
+										</span>
+										{#if switching === speaker.id}
+											<LoaderCircle class="size-4 motion-safe:animate-spin" />
+										{:else if needsPair}
+											<span class="label border border-line px-3 py-2 text-xs">Pair</span>
+										{:else}
+											<span class="grid size-5 place-items-center border border-line {checked ? 'bg-accent text-accent-fg' : ''}">
+												{#if checked}<Check class="size-4" />{/if}
+											</span>
+										{/if}
+									</button>
+									{#if !checked}
+										<button type="button" aria-label="Hide {speaker.name}" title="Hide {speaker.name}"
+											class="press grid w-12 place-items-center border-l border-line text-muted hover:bg-surface"
+											disabled={switching !== null} onclick={() => hideRoom(speaker.id, true)}>
+											<EyeOff class="size-4" />
+										</button>
+									{/if}
+								</div>
+								{#if checked}
+									<label class="flex min-h-12 items-center gap-3 px-3 text-sm">
+										Volume
+										<input type="range" min="0" max="100" value={speaker.volume} aria-label="{speaker.name} volume"
+											class="min-w-0 flex-1 accent-accent" disabled={switching !== null}
+											onchange={(e) => api.speakerVolume(speaker.id, e.currentTarget.valueAsNumber)} />
+										<span class="w-10 text-right tabular-nums">{speaker.volume}%</span>
+									</label>
+								{/if}
+							{/each}
+							{#if hidden.length}
+								<details>
+									<summary class="label cursor-pointer px-3 py-4 text-xs text-muted">Hidden devices ({hidden.length})</summary>
+									{#each hidden as [id, name] (id)}
+										<div class="flex items-center justify-between border-t border-line pl-3 text-sm">
+											<span class="truncate">{name}</span>
+											<button type="button" class="press label min-h-12 border-l border-line px-4 text-xs"
+												disabled={switching !== null} onclick={() => hideRoom(id, false)}>Restore</button>
+										</div>
+									{/each}
+								</details>
+							{/if}
+						{/if}
 						{#if newCards.length}
 							<div class="flex items-stretch">
 								<div class="flex min-w-0 flex-1 items-center gap-3 px-3 py-2.5">
@@ -140,6 +224,11 @@
 							</div>
 						{/if}
 					</div>
+				{/if}
+				{#if sender && (!sender.speakers || (!sender.speakers.length && !hidden.length) || (sender.active && !sender.speakers.some((s) => s.selected)))}
+					<p class="border-b border-line px-3 py-3 text-sm text-muted">
+						{!sender.speakers ? 'OwnTone is unreachable.' : sender.active ? 'Choose an available speaker or switch back to local audio.' : 'Looking for AirPlay speakers…'}
+					</p>
 				{/if}
 				<SignalPathCard signal={hub.signal} />
 				<div class="flex min-h-11 flex-wrap items-center justify-between gap-2 border-t border-line px-3 py-2">

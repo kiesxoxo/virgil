@@ -309,6 +309,8 @@ pub enum Verdict {
     Converted,
     /// Another source (AirPlay, Spotify) owns the device.
     External,
+    /// MPD feeds the OwnTone AirPlay sender.
+    Airplay,
     Unknown,
 }
 
@@ -377,6 +379,28 @@ pub struct Outputs {
     pub outputs: Vec<Output>,
     /// Descriptions of cards without an output yet ("USB Audio Device").
     pub new_cards: Vec<String>,
+    pub sender: Option<AirplaySender>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[ts(export)]
+pub struct AirplaySender {
+    /// Device IDs and last known names, including offline rooms.
+    pub hidden: std::collections::BTreeMap<String, String>,
+    pub active: bool,
+    /// None when OwnTone is unreachable.
+    pub speakers: Option<Vec<Speaker>>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct Speaker {
+    /// Decimal u64 as supplied by OwnTone. Keep it lossless in JavaScript.
+    pub id: String,
+    pub name: String,
+    pub selected: bool,
+    pub volume: u8,
+    pub needs_auth_key: bool,
 }
 
 /// An internet radio station: one of NTS's live channels or an Infinite Mixtape.
@@ -615,6 +639,9 @@ pub struct AddRequest {
     /// Album id whose tracks are added after `uris`.
     #[ts(optional)]
     pub album: Option<String>,
+    /// Additional albums in queue order. Each uses its library track order.
+    #[ts(optional)]
+    pub albums: Option<Vec<String>>,
     pub mode: AddMode,
     #[serde(default)]
     pub play: bool,

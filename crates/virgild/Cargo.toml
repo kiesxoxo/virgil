@@ -17,6 +17,7 @@ virgil-homekit.workspace = true
 virgil-library.workspace = true
 virgil-radio.workspace = true
 mime_guess.workspace = true
+reqwest.workspace = true
 rust-embed.workspace = true
 serde.workspace = true
 serde_json.workspace = true

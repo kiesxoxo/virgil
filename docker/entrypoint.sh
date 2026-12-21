@@ -70,6 +70,21 @@ resampler {
 }
 $(alsa_outputs)
 EOF
+	if [ "${AIRPLAY_SENDER:-off}" = on ]; then
+		mkdir -p /run/sender
+		[ -p /run/sender/virgil ] || mkfifo -m 644 /run/sender/virgil
+		cat >> "$mpd_conf" <<'EOF'
+
+audio_output {
+	type        "fifo"
+	name        "Virgil AirPlay"
+	path        "/run/sender/virgil"
+	format      "44100:16:2"
+	mixer_type  "none"
+	enabled     "no"
+}
+EOF
+	fi
 fi
 
 virgil_conf=/config/virgild.toml

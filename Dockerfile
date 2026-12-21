@@ -100,7 +100,7 @@ RUN tar -xf mpd-${MPD_VERSION}.tar.xz \
 		-Dwavpack=enabled -Dffmpeg=enabled -Did3tag=enabled -Dsoxr=enabled \
 		-Dsqlite=enabled -Dzlib=enabled -Dpcre=enabled -Dipv6=enabled -Dcurl=enabled \
 		-Ddsd=true -Ddatabase=true -Dinotify=true -Dcue=true \
-		-Dhttpd=false -Dsnapcast=false -Drecorder=false -Dfifo=false -Dpipe=false \
+		-Dhttpd=false -Dsnapcast=false -Drecorder=false -Dfifo=true -Dpipe=false \
 		-Dwave_encoder=false -Dneighbor=false -Dupnp=disabled -Dzeroconf=disabled \
 		-Ddocumentation=disabled -Dhtml_manual=false -Dmanpages=false \
 	&& meson compile -C build \

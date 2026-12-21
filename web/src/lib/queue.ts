@@ -40,12 +40,11 @@ export const queue = {
 	tracksNext: (uris: string[]) => enqueue({ uris }, 'next'),
 	tracksLast: (uris: string[]) => enqueue({ uris }, 'append'),
 	playAlbums: async (albums: string[]) => {
-		for (const [i, album] of albums.entries()) {
-			await api.add({ uris: [], album, mode: i === 0 ? 'replace' : 'append', play: i === 0 });
-		}
+		if (albums.length) await api.add({ uris: [], albums, mode: 'replace', play: true });
 	},
 	albumsLast: async (albums: string[]) => {
-		for (const album of albums) await api.add({ uris: [], album, mode: 'append', play: false });
+		if (!albums.length) return;
+		await api.add({ uris: [], albums, mode: 'append', play: false });
 		toasts.done('Added to the end of the queue');
 	}
 };

@@ -46,7 +46,7 @@ decoder format with what ALSA reports the card is receiving and shows the verdic
 | **Converted** | Float source, channel change or truncation. |
 | **AirPlay** | AirPlay owns the DAC: synchronized across rooms, by design not bit-perfect. |
 
-Volume is never touched in software: set it on your DAC or amp.
+For local playback, volume is never touched in software. Set it on your DAC or amp.
 
 ## NTS Radio
 
@@ -73,6 +73,54 @@ signal path still checks the last step to the DAC. Radio needs the Pi to reach t
    `DropSession`, waits for the DAC, then plays (resuming where AirPlay interrupted).
 
 Each Pi is an ordinary AirPlay 2 speaker; group rooms from Control Center on the iPhone or Mac.
+
+## Multi-room playback (optional)
+
+In **Settings › Output**, check one or more AirPlay rooms to play alongside the
+HiFiBerry. OwnTone synchronizes the local digital output (fixed level) and the
+selected speakers from one MPD feed at 16-bit, 44.1 kHz stereo. Each AirPlay
+speaker has its own volume. Allow time for buffering when changing rooms.
+Uncheck the last room or choose **Local only** to return to direct MPD playback
+with the usual bit-perfect checks.
+
+The sender overlay needs access to /dev/snd. For another sound card, match the
+card in owntone.conf to ALSA_CARD. Keep the nickname "Virgil local" and use the
+bundled sender build for fixed-level output without a hardware mixer.
+
+The sender runs separately from the AirPlay receiver. In the directory containing
+`compose.yaml`, place [compose.sender.yaml](docker/compose.sender.yaml),
+[Dockerfile.sender](docker/Dockerfile.sender) and [owntone.conf](docker/owntone.conf)
+from the same revision. Use a Virgil image built with FIFO support. From a source
+checkout, run these commands to build and start both images.
+
+```bash
+docker build -t ghcr.io/kiesxoxo/virgil:sender .
+cd docker
+export VIRGIL_VERSION=sender
+docker compose -f compose.yaml -f compose.sender.yaml up -d --build
+```
+
+For a published image with sender support, skip the local build and use your usual
+image tag. Keep both `-f` arguments for future Compose commands. The first run builds
+OwnTone 29.4 with a small patch so that discovery and AirPlay timing can use the LAN
+while its web controls stay on loopback. It ignores services advertised by the Pi
+itself. The sender needs the host Avahi service, free ports 3689 and 3688, and a
+shared named pipe. It can access the sound devices, but the music folder stays private to MPD.
+
+The overlay sets `AIRPLAY_SENDER=on` independently of `AIRPLAY`. If you supply a
+custom MPD configuration, include the `Virgil AirPlay` FIFO output shown in
+[entrypoint.sh](docker/entrypoint.sh) and create the pipe before MPD starts.
+In **Settings › Output**, choose **Pair** and enter the four-digit AirPlay code
+displayed on the receiver. Select the room separately to start streaming.
+Some receivers only report that they need pairing after the first connection
+attempt. Use the crossed-out eye beside an inactive device to hide it on all
+Virgil clients. Expand **Hidden devices** to restore it, even while offline.
+If the speaker goes offline, select another output in Virgil.
+
+To disable sending, first select a local card, then run
+`docker compose -f compose.yaml -f compose.sender.yaml stop owntone` and
+`docker compose -f compose.yaml up -d virgil`. The sender's pairing data stays in
+the `sender-cache` volume.
 
 ## Apple Home and Siri
 
@@ -264,6 +312,7 @@ POST   /api/player/seek            {"seconds": 42}
 POST   /api/player/modes           {"repeat": true, "random": false, "single": false, "consume": false}
 GET    /api/queue
 POST   /api/queue                  {"album": "<id>", "uris": [], "mode": "append|next|replace", "play": true, "start": "<uri>"}
+POST   /api/queue                  {"albums": ["<id>", "<id>"], "mode": "replace", "play": true, "estimate": false}
 DELETE /api/queue                  (clear)
 DELETE /api/queue/{id}
 POST   /api/queue/{id}/play

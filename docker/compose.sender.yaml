@@ -1,0 +1,43 @@
+# Optional overlay. See README for enabling the AirPlay sender.
+services:
+  virgil:
+    environment:
+      AIRPLAY_SENDER: "on"
+    volumes:
+      - sender-pipe:/run/sender
+  owntone:
+    build:
+      context: .
+      dockerfile: Dockerfile.sender
+    devices:
+      - /dev/snd:/dev/snd
+    network_mode: host
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:3689/api/outputs"]
+      interval: 30s
+      timeout: 5s
+      start_period: 30s
+    # Use the Pi's Avahi and D-Bus. OwnTone drops privileges to nobody.
+    entrypoint:
+      - /bin/sh
+      - -ec
+      - |
+        # OwnTone resets supplementary groups when dropping privileges.
+        gid=$$(stat -c %g /dev/snd/pcmC*D0p | head -1)
+        group=$$(awk -F: -v gid="$$gid" '$$3 == gid {print $$1; exit}' /etc/group)
+        if [ -z "$$group" ]; then
+          group=virgil-audio
+          addgroup -g "$$gid" "$$group"
+        fi
+        addgroup nobody "$$group"
+        chown nobody /var/cache/owntone
+        exec /usr/sbin/owntone -f -c /etc/virgil.conf --mdns-no-web --mdns-no-daap --mdns-no-rsp --mdns-no-cname
+    volumes:
+      - ./owntone.conf:/etc/virgil.conf:ro
+      - sender-pipe:/srv/media:ro
+      - sender-cache:/var/cache/owntone
+      - /run/dbus:/run/dbus:ro
+volumes:
+  sender-pipe:
+  sender-cache:

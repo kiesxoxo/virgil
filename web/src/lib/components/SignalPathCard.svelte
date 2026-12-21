@@ -11,6 +11,7 @@
 		bitPerfect: 'Every bit of the file reaches the DAC unchanged.',
 		resampled: 'The sample rate is being converted before the DAC.',
 		converted: 'Samples are being altered before the DAC.',
+		airplay: 'OwnTone synchronizes the local output and AirPlay speakers using 16-bit, 44.1 kHz stereo.',
 		external: 'Another device is streaming to this player.',
 		unknown: 'The output could not be verified.',
 		idle: 'The output is closed.'

@@ -1,0 +1,49 @@
+# OwnTone 29.4 applies bind_address to discovery and AirPlay timing too.
+# Keep HTTP/WebSocket on loopback while allowing mDNS and media UDP on the LAN.
+FROM alpine:3.24 AS build
+RUN apk add --no-cache alsa-lib-dev autoconf automake avahi-dev bison confuse-dev \
+    curl-dev ffmpeg-dev flex g++ gawk gettext-dev gnutls-dev gperf json-c-dev \
+    libevent-dev libgcrypt-dev libplist-dev libsodium-dev libtool libunistring-dev \
+    libwebsockets-dev libxml2-dev make patch protobuf-c-dev sqlite-dev
+WORKDIR /src
+ADD --checksum=sha256:ba763daa4b8e120d706da8d4ea855fb36bc5ec00f972ea3a05984f7eaf29794c \
+    https://codeload.github.com/owntone/owntone-server/tar.gz/refs/tags/29.4 /source.tar.gz
+RUN tar xzf /source.tar.gz --strip-components=1
+RUN patch -p1 <<'PATCH'
+--- a/src/mdns_avahi.c
++++ b/src/mdns_avahi.c
+@@ -906,0 +907,3 @@
++        // Never send MPD back to the Pi's own Shairport Sync receiver.
++        if (flags & AVAHI_LOOKUP_RESULT_LOCAL)
++          break;
+@@ -1158 +1161 @@
+-  cfgaddr = cfg_getstr(cfg_getsec(cfg, "general"), "bind_address");
++  cfgaddr = NULL;
+--- a/src/ptpd.c
++++ b/src/ptpd.c
+@@ -86 +86 @@
+-  const char *bind_address = cfg_getstr(cfg_getsec(cfg, "general"), "bind_address");
++  const char *bind_address = NULL;
+--- a/src/misc.c
++++ b/src/misc.c
+@@ -677 +677 @@
+-  const char *bind_address = cfg_getstr(cfg_getsec(cfg, "general"), "bind_address");
++  const char *bind_address = type == SOCK_DGRAM ? NULL : cfg_getstr(cfg_getsec(cfg, "general"), "bind_address");
+--- a/src/outputs/alsa.c
++++ b/src/outputs/alsa.c
+@@ -374,1 +374,4 @@
++  if (!mixer->hdl)
++    return 0; // Fixed-level digital output
++
+   snd_mixer_handle_events(mixer->hdl);
+@@ -1176,1 +1179,2 @@
+-  ret = mixer_open(&as->mixer, as->mixer_device_name, as->mixer_name);
++  ret = (as->mixer_name && strcmp(as->mixer_name, "none") == 0)
++    ? 0 : mixer_open(&as->mixer, as->mixer_device_name, as->mixer_name);
+PATCH
+RUN autoreconf -fi -I /usr/share/gettext/m4 && \
+    ./configure --disable-install_systemd --disable-install_user --prefix=/usr --localstatedir=/var && \
+    make -j2 && strip src/owntone
+
+FROM owntone/owntone@sha256:69797cd400942e96a58e17be33ba886a3c9387f45bd46418f4e461819baafa97
+COPY --from=build /src/src/owntone /usr/sbin/owntone

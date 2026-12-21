@@ -5,7 +5,11 @@ export type AddRequest = { uris: Array<string>,
 /**
  * Album id whose tracks are added after `uris`.
  */
-album?: string, mode: AddMode, play: boolean, 
+album?: string, 
+/**
+ * Additional albums in queue order. Each uses its library track order.
+ */
+albums?: Array<string>, mode: AddMode, play: boolean, 
 /**
  * One of the added URIs to start playback at (defaults to the first).
  */

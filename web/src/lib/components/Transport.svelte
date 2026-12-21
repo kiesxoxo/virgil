@@ -12,7 +12,7 @@
 	const cell = 'grid place-items-center border-l border-line first:border-l-0';
 </script>
 
-<div class="grid grid-cols-[1fr_1.15fr_1.5fr_1.15fr_1fr] {big ? 'h-[88px]' : 'h-10'}">
+<div class="grid grid-cols-[1fr_1.15fr_1.5fr_1.15fr_1fr] {big ? 'h-[88px]' : 'h-12'}">
 	<button
 		type="button"
 		class="press {cell} {hub.player.random ? 'text-accent' : 'text-muted hover:text-fg'}"

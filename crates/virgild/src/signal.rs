@@ -144,20 +144,23 @@ pub fn evaluate(hw: &Hw, player: &PlayerState, source: &SourceState) -> SignalPa
 }
 
 /// Re-evaluates the signal path twice a second, for whichever card is
-/// selected; only changes are broadcast. Every 5 s it also looks for sound
-/// cards plugged in since MPD started.
+/// selected; only changes are broadcast.
 pub async fn run(app: App) {
     let mut device: Option<(String, String)> = None;
     let mut tick = tokio::time::interval(Duration::from_millis(500));
     tick.set_missed_tick_behavior(MissedTickBehavior::Skip);
-    let mut ticks = 0u32;
     loop {
         tick.tick().await;
-        ticks = (ticks + 1) % 10;
-        if ticks == 0 {
-            app.refresh_outputs().await;
-        }
         let player = app.player();
+        if app.sending() && app.source().active == LOCAL_SOURCE {
+            app.set_signal(SignalPath {
+                verdict: Verdict::Airplay,
+                source: player.audio,
+                device: Some("OwnTone".into()),
+                ..SignalPath::default()
+            });
+            continue;
+        }
         let card = app.active_card();
         let path = app.config.hw_params_path(&card);
         let hw = read_hw(&path).await;

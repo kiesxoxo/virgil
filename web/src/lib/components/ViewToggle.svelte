@@ -1,15 +1,13 @@
-<script lang="ts" generics="V extends AlbumView">
-	import { Image, ImageOff, LayoutGrid, List, SlidersVertical } from '@lucide/svelte';
-	import type { AlbumView } from '../stored.ts';
+<script lang="ts">
+	import { Image, ImageOff, LayoutGrid, List } from '@lucide/svelte';
+	import type { View } from '../stored.ts';
 
-	let { view = $bindable(), art = $bindable(), tuner = false }: { view: V; art: boolean; tuner?: boolean } = $props();
+	let { view = $bindable(), art = $bindable() }: { view: View; art: boolean } = $props();
 
 	const options = [
 		{ id: 'grid', label: 'Grid', icon: LayoutGrid },
-		{ id: 'list', label: 'List', icon: List },
-		{ id: 'tuner', label: 'Tuner', icon: SlidersVertical }
+		{ id: 'list', label: 'List', icon: List }
 	] as const;
-	let shown = $derived(tuner ? options : options.slice(0, 2));
 </script>
 
 <div class="flex shrink-0 items-stretch self-stretch">
@@ -26,14 +24,14 @@
 		</button>
 	{/if}
 	<div class="flex">
-		{#each shown as option (option.id)}
+		{#each options as option (option.id)}
 			<button
 				type="button"
 				class="press label flex w-11 items-center justify-center gap-2 border-l border-line text-[11px] md:w-auto md:px-4 {view === option.id ? 'bg-fg text-bg' : 'text-muted hover:text-fg'}"
 				aria-pressed={view === option.id}
 				aria-label="{option.label} view"
 				title="{option.label} view"
-				onclick={() => (view = option.id as V)}
+				onclick={() => (view = option.id)}
 			>
 				<option.icon class="size-[18px]" />
 				<span class="max-md:hidden">{option.label}</span>

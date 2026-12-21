@@ -86,6 +86,11 @@ export const api = {
 	/** Plays an NTS station right after the current song (the queue carries on after it). */
 	playStation: (id: string) => post(`/api/radio/${encodeURIComponent(id)}/play`),
 
+	pairSpeaker: (id: string, pin?: string) =>
+		call('POST', `/api/speakers/${id}/pair`, { pin }, undefined, true),
+	hideSpeaker: (id: string, hidden: boolean) => post(`/api/speakers/${id}/hidden`, hidden),
+	selectSpeaker: (id: string, enable: boolean) => post(`/api/speakers/${id}/${enable ? "select" : "deselect"}`),
+	speakerVolume: (id: string, volume: number) => post(`/api/speakers/${id}/volume/${volume}`),
 	selectOutput: (id: number) => post(`/api/outputs/${id}/select`),
 	restart: () => post('/api/restart'),
 	resetHomekit: () => post('/api/homekit/reset')

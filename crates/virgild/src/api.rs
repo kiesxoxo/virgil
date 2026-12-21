@@ -104,6 +104,11 @@ pub fn router(app: App) -> Router {
         .route("/api/radio/{id}/play", post(play_station))
         .route("/api/radio/{id}/aac", get(aac_stream))
         .route("/api/outputs/{id}/select", post(select_output))
+        .route("/api/speakers/{id}/deselect", post(deselect_speaker))
+        .route("/api/speakers/{id}/pair", post(pair_room))
+        .route("/api/speakers/{id}/hidden", post(hide_room))
+        .route("/api/speakers/{id}/select", post(select_speaker))
+        .route("/api/speakers/{id}/volume/{volume}", post(speaker_volume))
         .route("/api/restart", post(restart))
         .route("/api/sources/{name}/acquire", post(acquire))
         .route("/api/sources/{name}/release", post(release))
@@ -168,11 +173,9 @@ async fn queue(State(app): State<App>) -> Json<Queue> {
 
 async fn add(State(app): State<App>, Json(req): Json<AddRequest>) -> ApiResult<Json<Added>> {
     let mut uris = req.uris;
-    if let Some(album) = req.album {
-        let tracks = app.library.album_uris(album).await?;
-        if tracks.is_empty() {
-            return Err(ApiError::not_found("no such album"));
-        }
+    let albums: Vec<_> = req.album.into_iter().chain(req.albums.unwrap_or_default()).collect();
+    if !albums.is_empty() {
+        let tracks = app.library.batch_album_uris(albums).await?.ok_or_else(|| ApiError::not_found("no such album"))?;
         uris.extend(tracks);
     }
     if uris.is_empty() {
@@ -364,6 +367,41 @@ async fn aac_stream(State(app): State<App>, Path(id): Path<String>) -> ApiResult
         Some((Ok::<_, std::convert::Infallible>(Bytes::from(chunk)), chunks))
     }));
     Ok(([(header::CONTENT_TYPE, "audio/aac"), (header::CACHE_CONTROL, "no-store")], body).into_response())
+}
+
+#[derive(Deserialize)]
+struct PairRoom {
+    pin: Option<String>,
+}
+
+async fn pair_room(State(app): State<App>, Path(id): Path<u64>, Json(request): Json<PairRoom>) -> ApiResult {
+    if let Some(pin) = request.pin.as_deref() {
+        if pin.len() != 4 || !pin.bytes().all(|b| b.is_ascii_digit()) {
+            return Err(ApiError::bad_request("Enter a four-digit AirPlay code"));
+        }
+    }
+    app.pair_room(id, request.pin.as_deref()).await?;
+    Ok(DONE)
+}
+
+async fn hide_room(State(app): State<App>, Path(id): Path<u64>, Json(hidden): Json<bool>) -> ApiResult {
+    app.hide_room(id, hidden).await?;
+    Ok(DONE)
+}
+
+async fn select_speaker(State(app): State<App>, Path(id): Path<u64>) -> ApiResult {
+    app.select_speaker(id, true).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn deselect_speaker(State(app): State<App>, Path(id): Path<u64>) -> ApiResult {
+    app.select_speaker(id, false).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn speaker_volume(State(app): State<App>, Path((id, volume)): Path<(u64, u8)>) -> ApiResult {
+    app.speaker_volume(id, volume).await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 async fn select_output(State(app): State<App>, Path(id): Path<u32>) -> ApiResult {

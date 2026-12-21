@@ -1,8 +1,7 @@
 // Swiping right goes back, as in an iOS app: on a page with a back link (marked data-back), a
 // swipe from left to right anywhere on it follows that link, so each page goes back its own way
 // (an album to the list it came from). Not from something that moves sideways itself: a row that
-// scrolls across, or the tuner's dial. A page can also be pulled down
-// from its top to go back (pullBack), as a sheet is.
+// scrolls across. A page can also be pulled down from its top to go back (pullBack), as a sheet is.
 
 /** At least this far across, or flicked this fast (px/ms) at least half as far. */
 const DISTANCE = 80;

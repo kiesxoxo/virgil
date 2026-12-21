@@ -222,6 +222,19 @@ pub fn album(conn: &Connection, id: &str) -> rusqlite::Result<Option<AlbumDetail
     Ok(Some(AlbumDetail { album, tracks, discs }))
 }
 
+/// Resolve the whole selection before touching MPD, even when replacing a queue.
+pub fn batch_album_uris(conn: &Connection, ids: &[String]) -> rusqlite::Result<Option<Vec<String>>> {
+    let mut tracks = Vec::new();
+    for id in ids {
+        let album = album_uris(conn, id)?;
+        if album.is_empty() {
+            return Ok(None);
+        }
+        tracks.extend(album);
+    }
+    Ok(Some(tracks))
+}
+
 pub fn album_uris(conn: &Connection, id: &str) -> rusqlite::Result<Vec<String>> {
     let mut stmt =
         conn.prepare_cached(&format!("SELECT t.uri FROM tracks t WHERE t.album_id = ?1 ORDER BY {TRACK_ORDER}"))?;
@@ -380,6 +393,19 @@ mod tests {
         assert_eq!(album_uris(&conn, &dsotm.id).unwrap(), ["PF/DSOTM/01.flac", "PF/DSOTM/02.flac"]);
         assert_eq!(artist_uri(&conn, "Pink Floyd").unwrap().as_deref(), Some("PF/DSOTM/01.flac"));
         assert_eq!(artist_uri(&conn, "Pink").unwrap(), None);
+    }
+
+    #[test]
+    fn album_batch_preserves_order_and_rejects_missing_albums() {
+        let (mut conn, songs) = library();
+        project(&mut conn, songs).unwrap();
+        let albums = albums(&conn).unwrap();
+        let ids = [albums[1].id.clone(), albums[0].id.clone(), albums[0].id.clone()];
+        assert_eq!(
+            batch_album_uris(&conn, &ids).unwrap().unwrap(),
+            ["PF/DSOTM/01.flac", "PF/DSOTM/02.flac", "Björk/Post/01.flac", "Björk/Post/01.flac"]
+        );
+        assert!(batch_album_uris(&conn, &[ids[0].clone(), "missing".into()]).unwrap().is_none());
     }
 
     #[test]

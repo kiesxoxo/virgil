@@ -1,7 +1,6 @@
 <script lang="ts">
 	import AlbumGrid from '#lib/components/AlbumGrid.svelte';
 	import AlbumList, { LIST_COLUMNS_MIN_WIDTH, listColumns } from '#lib/components/AlbumList.svelte';
-	import AlbumTuner from '#lib/components/AlbumTuner.svelte';
 	import CatalogSearch from '#lib/components/CatalogSearch.svelte';
 	import ColumnHeads from '#lib/components/ColumnHeads.svelte';
 	import Cover from '#lib/components/Cover.svelte';
@@ -19,7 +18,7 @@
 	import { library } from '#lib/library.svelte.ts';
 	import { contextMenu } from '#lib/menu.svelte.ts';
 	import { search } from '#lib/search.svelte.ts';
-	import { isAlbumView, isBoolean, store, stored, type AlbumView } from '#lib/stored.ts';
+	import { isView, isBoolean, store, stored, type View } from '#lib/stored.ts';
 	import type { Album } from '#lib/types/Album.ts';
 	import type { TrackHit } from '#lib/types/TrackHit.ts';
 
@@ -55,8 +54,7 @@
 		typeof v === 'object' && v !== null && (v as Sort).key in startsDesc && typeof (v as Sort).desc === 'boolean';
 
 	let sort = $state<Sort>(stored('albumSort', isSort, { key: 'artist', desc: false }));
-	// A saved "flow" is Cover Flow, which the tuner replaced.
-	let view = $state<AlbumView>(stored('albumView', isAlbumView, stored('albumView', (v): v is 'flow' => v === 'flow', null) ? 'tuner' : 'grid'));
+	let view = $state<View>(stored('albumView', isView, 'grid'));
 	let listArt = $state(stored('albumListArt', isBoolean, true));
 	/** The album in the middle of the screen as the view last changed: the next view opens on it. */
 	let reveal = $state<string | null>(null);
@@ -74,9 +72,9 @@
 
 	// The next view opens on the album in the middle of this one. Between the grid and the list, when
 	// still near the start, the page stays where it is: at the top is where the eye was anyway.
-	function switchView(next: AlbumView) {
+	function switchView(next: View) {
 		if (next === view) return;
-		const stay = view !== 'tuner' && next !== 'tuner' && scrollY < masthead.offsetHeight;
+		const stay = scrollY < masthead.offsetHeight;
 		reveal = stay ? null : centredAlbum();
 		view = next;
 	}
@@ -160,7 +158,7 @@
 
 <LibraryBar options={sortOptions} {sort} onsort={sortBy}>
 	{#snippet controls()}
-		<ViewToggle bind:view={() => view, switchView} bind:art={listArt} tuner />
+		<ViewToggle bind:view={() => view, switchView} bind:art={listArt} />
 	{/snippet}
 	{#snippet heads()}
 		{#if view === 'list' && wide && library.albums.length}
@@ -234,8 +232,6 @@
 		<p class="label mt-12 px-3 text-center text-[11px] text-muted">No albums match “{search.query}”</p>
 	{:else if view === 'list'}
 		<AlbumList albums={filtered} art={listArt} {wide} {reveal} />
-	{:else if view === 'tuner'}
-		<AlbumTuner albums={filtered} sort={sort.key} {reveal} />
 	{:else}
 		<AlbumGrid albums={filtered} {reveal} />
 	{/if}

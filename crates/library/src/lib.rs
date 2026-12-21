@@ -112,6 +112,10 @@ impl Library {
         self.db(move |conn| db::album(conn, &id)).await
     }
 
+    pub async fn batch_album_uris(&self, ids: Vec<String>) -> anyhow::Result<Option<Vec<String>>> {
+        self.db(move |conn| db::batch_album_uris(conn, &ids)).await
+    }
+
     pub async fn album_uris(&self, id: String) -> anyhow::Result<Vec<String>> {
         self.db(move |conn| db::album_uris(conn, &id)).await
     }

@@ -9,6 +9,7 @@
 		resampled: 'text-warn',
 		converted: 'text-warn',
 		external: 'text-info',
+		airplay: 'text-info',
 		unknown: 'text-muted',
 		idle: 'text-muted'
 	} as const;
@@ -18,6 +19,7 @@
 		resampled: 'Resampled',
 		converted: 'Converted',
 		external: 'AirPlay',
+		airplay: 'Multi-room',
 		unknown: 'Unverified',
 		idle: 'Idle'
 	} as const;

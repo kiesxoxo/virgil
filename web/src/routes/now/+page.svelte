@@ -10,7 +10,7 @@
 	import { api } from '#lib/api.ts';
 	import { goBack } from '#lib/back.ts';
 	import { fitTitle } from '#lib/fit.ts';
-	import { hhmm } from '#lib/format.ts';
+	import { clock, hhmm } from '#lib/format.ts';
 	import { hub } from '#lib/hub.svelte.ts';
 	import { isStream, radio } from '#lib/radio.svelte.ts';
 
@@ -28,15 +28,17 @@
 
 <svelte:head><title>{shown ? `${shown.title} · ${shown.subtitle}` : 'Now playing'} · Virgil</title></svelte:head>
 
-{#snippet head()}
+{#snippet head(compact = false)}
 	<button type="button" class="press grid place-items-center" aria-label="Close" onclick={close}>
 		<ChevronDown class="size-[22px]" />
 	</button>
 	<div class="grid min-w-0 place-items-center border-x border-line px-2">
-		{#if hub.signal.verdict !== 'idle'}
+		{#if compact && hub.signal.verdict !== 'idle'}
 			<SignalBadge signal={hub.signal} />
 		{:else}
-			<span class="label text-[10px] text-muted">Now playing</span>
+			<span class="label text-[10px] text-muted md:text-xs">
+				Now playing{#if !compact && item && !hub.external} · {hub.currentIndex + 1} / {hub.queue.items.length}{/if}
+			</span>
 		{/if}
 	</div>
 	<a href="/queue" class="press grid place-items-center" aria-label="Queue">
@@ -46,12 +48,12 @@
 
 <div class="pt-safe flex min-h-dvh flex-col">
 	<!-- On phones, it goes under the keys, within the thumb's reach. -->
-	<header class="grid h-12 shrink-0 grid-cols-[56px_minmax(0,1fr)_56px] border-b border-line {hub.external ? '' : 'max-md:hidden'}">
+	<header class="grid h-12 shrink-0 md:h-14 grid-cols-[56px_minmax(0,1fr)_56px] border-b border-line {hub.external ? '' : 'max-md:hidden'}">
 		{@render head()}
 	</header>
 
-	<div class="flex flex-1 flex-col md:grid md:grid-cols-[minmax(0,min(calc(100dvh-3rem),50vw))_minmax(0,1fr)] md:items-start">
-		<div class="border-b border-line md:border-r md:border-b-0">
+	<div class="player flex flex-1 flex-col">
+		<div class="artwork border-b border-line md:border-b-0">
 			<div class="mx-auto" class:fit={!hub.external} style:--below="{titleHeight + controlsHeight}px">
 				{#if hub.external}
 					<div class="grid aspect-square w-full place-items-center bg-surface text-info">
@@ -73,32 +75,32 @@
 			</div>
 		</div>
 
-		<div class="flex min-w-0 flex-1 flex-col self-stretch">
+		<div class="flex min-w-0 flex-1 flex-col md:flex-none">
 			{#if hub.external}
-				<div class="px-3 pt-3.5 pb-4">
+				<div class="px-3 pt-3.5 pb-4 md:px-0 md:pt-0 md:pb-6">
 					<h1 class="wide text-[40px] leading-none">AirPlay</h1>
 					<p class="mt-2 text-[15px] text-muted">Another device is streaming to this player. Its controls live on that device.</p>
 				</div>
 				<button type="button" class="press-lit wide h-14 bg-fg text-[15px] text-bg uppercase" onclick={() => api.play()}>Play from library here</button>
 			{:else}
-				<div class="px-3 pt-3.5 pb-3" bind:clientWidth={room} bind:clientHeight={titleHeight}>
-					<h1 class="wide -mb-[0.16em] line-clamp-3 pb-[0.16em] leading-[1.03]" style:font-size="{room ? fitTitle(shown?.title ?? 'Not playing', room - 24, { scale: 1.1, max: 72, lines: 3 }) : 24}px">
+				<div class="px-3 pt-3.5 pb-3 md:p-0" bind:clientWidth={room} bind:clientHeight={titleHeight}>
+					<h1 class="track-title wide md:text-balance wrap-anywhere -mb-[0.16em] line-clamp-3 pb-[0.16em] leading-[1.03]" style:--title-size="{room ? fitTitle(shown?.title ?? 'Not playing', room - 24, { scale: 1.1, max: 72, lines: 3 }) : 24}px">
 						{shown?.title ?? 'Not playing'}
 					</h1>
 					{#if item?.albumId}
-						<a href="/album/{item.albumId}" class="mt-2 block truncate text-[15px] text-muted hover:text-fg">
+						<a href="/album/{item.albumId}" class="mt-2 block truncate text-[15px] text-muted md:mt-3 md:text-lg hover:text-fg">
 							{item.artist}{item.album ? ` — ${item.album}` : ''}
 						</a>
 					{:else if station}
-						<a href="/radio" class="mt-2 block truncate text-[15px] text-muted hover:text-fg">{shown?.subtitle}</a>
+						<a href="/radio" class="mt-2 block truncate text-[15px] text-muted md:mt-3 md:text-lg hover:text-fg">{shown?.subtitle}</a>
 					{:else}
-						<p class="mt-2 truncate text-[15px] text-muted">{shown?.subtitle ?? 'Pick an album or a station'}</p>
+						<p class="mt-2 truncate text-[15px] text-muted md:mt-3 md:text-lg">{shown?.subtitle ?? 'Pick an album or a station'}</p>
 					{/if}
 				</div>
 			{/if}
 
 			<!-- Below on a phone, where the scrubber and the keys stay at the bottom of the screen. -->
-			<div class="md:order-3">
+			<div class="md:order-3 md:mt-5 md:border-b md:border-line">
 				{#if station}
 					{@const show = station.now}
 					<div class="flex flex-col gap-3 border-t border-line px-3 py-3.5 text-sm">
@@ -140,10 +142,11 @@
 								<li class="border-t border-line">
 									<button type="button" class="press flex w-full items-center gap-3 pr-3 text-left" onclick={() => api.playItem(next.id)}>
 										<Cover art={shownNext.art} src={shownNext.src} class="size-14 shrink-0" />
-										<span class="min-w-0">
+										<span class="min-w-0 flex-1">
 											<span class="font-semibold block truncate text-[14px] leading-[18px]">{shownNext.title}</span>
 											<span class="block truncate text-xs leading-4 text-muted">{shownNext.subtitle}</span>
 										</span>
+										{#if next.duration > 0}<span class="label text-xs text-muted max-md:hidden">{clock(next.duration)}</span>{/if}
 									</button>
 								</li>
 							{/each}
@@ -153,17 +156,17 @@
 			</div>
 
 			{#if !hub.external}
-				<div class="pb-safe sticky bottom-0 mt-auto border-t border-line bg-bg md:static md:order-2 md:mt-0" bind:clientHeight={controlsHeight}>
-					<div class="px-4 pt-1 pb-3">
+				<div class="pb-safe sticky bottom-0 mt-auto border-t border-line bg-bg md:static md:order-2 md:mt-2 md:border-t-0 md:pb-0" bind:clientHeight={controlsHeight}>
+					<div class="px-4 pt-1 pb-3 md:px-0 md:pb-4">
 						{#if stream}
 							<OnAir {station} />
 						{:else}
 							<Scrubber value={hub.elapsed} max={hub.player.duration} disabled={!item} onseek={(s) => hub.seek(s)} />
 						{/if}
 					</div>
-					<div class="border-t border-line"><Transport size="lg" /></div>
+					<div class="border-t border-line md:border"><Transport size="lg" /></div>
 					<header class="hidden h-12 grid-cols-[56px_minmax(0,1fr)_56px] border-t border-line max-md:grid">
-						{@render head()}
+						{@render head(true)}
 					</header>
 				</div>
 			{/if}
@@ -172,6 +175,41 @@
 </div>
 
 <style>
+	.track-title {
+		font-size: var(--title-size);
+	}
+
+	@media (width >= 48rem) {
+		.track-title {
+			font-size: min(var(--title-size), clamp(2rem, 6.5dvh, 4rem));
+		}
+		.player {
+			--gap: clamp(2rem, 5vw, 6rem);
+			--cover: min(45vw, max(16rem, 100dvh - var(--top) - 8rem), 46rem);
+			display: grid;
+			grid-template-columns: var(--cover) minmax(0, 38rem);
+			place-content: center;
+			align-items: center;
+			gap: var(--gap);
+			padding: 1rem 4vw max(1rem, env(safe-area-inset-bottom));
+		}
+		.artwork {
+			width: 100%;
+			box-shadow: 0 1px 3px #0002, 0 12px 32px #0002;
+		}
+	}
+
+	@media (width >= 48rem) and (orientation: portrait) {
+		.player {
+			grid-template-columns: minmax(0, 40rem);
+			gap: 2rem;
+		}
+		.artwork {
+			justify-self: center;
+			max-width: min(46dvh, 36rem);
+		}
+	}
+
 	/*
 	 * On a phone the cover gives way when the screen is short, so the title and the controls both fit.
 	 * It leaves the controls over the title's bottom padding, hiding the rule of what comes next.

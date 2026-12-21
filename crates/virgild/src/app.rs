@@ -1,8 +1,9 @@
+use std::collections::BTreeMap;
 use std::ops::Deref;
 use std::sync::{Arc, RwLock};
 use std::time::{Duration, Instant};
 
-use tokio::sync::{Mutex, broadcast};
+use tokio::sync::{Mutex, Notify, OnceCell, broadcast};
 use tracing::{info, warn};
 use virgil_core::{
     AddMode, Added, Downloads, HomekitStatus, LOCAL_SOURCE, Outputs, PlayState, PlayerState, Queue, QueueItem,
@@ -16,7 +17,9 @@ use virgil_radio::Nts;
 use crate::api::ApiError;
 use crate::config::Config;
 use crate::downloads::Fetcher;
+use crate::owntone::{OwnTone, is_sender};
 use crate::signal::{Hw, card_label, parse_cards, read_hw};
+use virgil_core::{AirplaySender, Speaker};
 
 /// Latest state of everything the UI shows; `hello` sends it whole.
 #[derive(Default)]
@@ -54,6 +57,10 @@ pub struct Inner {
     arbiter: Mutex<Arbiter>,
     /// Serializes edits so a concurrent change cannot shift a queue position mid-operation.
     queue_edit: Mutex<()>,
+    owntone: OnceCell<OwnTone>,
+    output_edit: Mutex<()>,
+    output_changed: Notify,
+    hidden: OnceCell<RwLock<BTreeMap<String, String>>>,
     /// Held from asking MPD how things are until that is stored, so of two readings taken at once
     /// the older can't be the one that stays.
     refreshing: Mutex<()>,
@@ -81,6 +88,10 @@ impl App {
             snapshot: RwLock::new(snapshot),
             arbiter: Mutex::default(),
             queue_edit: Mutex::default(),
+            owntone: OnceCell::new(),
+            output_edit: Mutex::default(),
+            output_changed: Notify::new(),
+            hidden: OnceCell::new(),
             refreshing: Mutex::default(),
             config,
         }))
@@ -109,9 +120,86 @@ impl App {
         }
     }
 
+    async fn sender(&self) -> anyhow::Result<&OwnTone> {
+        self.owntone.get_or_try_init(|| async { OwnTone::new() }).await
+    }
+
+    async fn hidden_rooms(&self) -> anyhow::Result<&RwLock<BTreeMap<String, String>>> {
+        self.hidden
+            .get_or_try_init(|| async {
+                let rooms = match tokio::fs::read(self.config.data_dir.join("hidden-rooms.json")).await {
+                    Ok(bytes) => serde_json::from_slice(&bytes)?,
+                    Err(e) if e.kind() == std::io::ErrorKind::NotFound => BTreeMap::new(),
+                    Err(e) => return Err(e.into()),
+                };
+                Ok(RwLock::new(rooms))
+            })
+            .await
+    }
+
+    pub async fn hide_room(&self, id: u64, hide: bool) -> Result<(), ApiError> {
+        let _guard = self.output_edit.lock().await;
+        if !self.mpd.outputs().await?.iter().any(is_sender) {
+            return Err(ApiError::bad_request("AirPlay sender is disabled"));
+        }
+        let cache = self.hidden_rooms().await?;
+        let mut hidden = cache.read().expect("hidden rooms").clone();
+        let key = id.to_string();
+        if hide {
+            let speakers = self.sender().await?.speakers().await?;
+            let speaker =
+                speakers.iter().find(|s| s.id == key).ok_or_else(|| ApiError::bad_request("Speaker unavailable"))?;
+            if self.sending() && speaker.selected {
+                return Err(ApiError::bad_request("Deselect the room before hiding it"));
+            }
+            hidden.insert(key, speaker.name.clone());
+        } else {
+            hidden.remove(&key);
+        }
+        let path = self.config.data_dir.join("hidden-rooms.json");
+        let temp = path.with_extension("tmp");
+        tokio::fs::write(&temp, serde_json::to_vec(&hidden).map_err(anyhow::Error::from)?)
+            .await
+            .map_err(anyhow::Error::from)?;
+        tokio::fs::rename(temp, path).await.map_err(anyhow::Error::from)?;
+        *cache.write().expect("hidden rooms") = hidden;
+        self.refresh_outputs(None).await;
+        Ok(())
+    }
+
+    pub async fn pair_room(&self, id: u64, pin: Option<&str>) -> Result<(), ApiError> {
+        let _guard = self.output_edit.lock().await;
+        if !self.mpd.outputs().await?.iter().any(is_sender)
+            || self.hidden_rooms().await?.read().expect("hidden rooms").contains_key(&id.to_string())
+        {
+            return Err(ApiError::bad_request("Speaker unavailable"));
+        }
+        let result = self.sender().await?.pair(id, pin).await;
+        self.refresh_outputs(None).await;
+        result.map_err(ApiError::upstream)
+    }
+
+    pub fn request_outputs(&self) {
+        self.output_changed.notify_one();
+    }
+
+    /// Keep discovery off the MPD event and signal monitoring loops. An edit
+    /// already refreshes the snapshot, so skip polls while one is in flight.
+    pub async fn monitor_outputs(self) {
+        loop {
+            tokio::select! {
+                () = self.output_changed.notified() => {}
+                () = tokio::time::sleep(Duration::from_secs(5)) => {}
+            }
+            if let Ok(_guard) = self.output_edit.try_lock() {
+                self.refresh_outputs(None).await;
+            }
+        }
+    }
+
     /// Re-reads MPD's outputs, names ALSA cards like `aplay -l` does, and
     /// notes cards that have no output yet (plugged in after MPD started).
-    pub async fn refresh_outputs(&self) {
+    async fn refresh_outputs(&self, verified: Option<Vec<Speaker>>) {
         let mut outputs = match self.mpd.outputs().await {
             Ok(outputs) => outputs,
             Err(e) => return warn!("mpd outputs: {e}"),
@@ -134,17 +222,120 @@ impl App {
         } else {
             Vec::new()
         };
-        self.update(|s| &mut s.outputs, Outputs { outputs, new_cards }, ServerEvent::Outputs);
+        // The reserved FIFO is a transport. Only its speakers can be selected.
+        let sender = if let Some(index) = outputs.iter().position(is_sender) {
+            let active = outputs.remove(index).enabled;
+            let hidden = match self.hidden_rooms().await {
+                Ok(hidden) => hidden.read().expect("hidden rooms").clone(),
+                Err(e) => return warn!("reading hidden rooms: {e}"),
+            };
+            let mut speakers = match verified {
+                Some(list) => Some(list),
+                None => match self.sender().await {
+                    Ok(client) => client.speakers().await.ok(),
+                    Err(_) => None,
+                },
+            };
+            if let Some(list) = &mut speakers {
+                list.retain(|speaker| !hidden.contains_key(&speaker.id));
+            }
+            Some(AirplaySender { active, speakers, hidden })
+        } else {
+            None
+        };
+        self.update(|s| &mut s.outputs, Outputs { outputs, new_cards, sender }, ServerEvent::Outputs);
+    }
+
+    pub fn sending(&self) -> bool {
+        self.snapshot.read().expect("snapshot lock").outputs.sender.as_ref().is_some_and(|s| s.active)
+    }
+
+    pub async fn select_speaker(&self, id: u64, enable: bool) -> Result<(), ApiError> {
+        let _guard = self.output_edit.lock().await;
+        let outputs = self.mpd.outputs().await?;
+        let fifo =
+            outputs.iter().find(|o| is_sender(o)).ok_or_else(|| ApiError::bad_request("AirPlay sender is disabled"))?;
+        if !enable && !fifo.enabled {
+            return Ok(());
+        }
+        let local = outputs
+            .iter()
+            .find(|o| o.plugin == "alsa" && o.name == self.config.alsa_card)
+            .ok_or_else(|| ApiError::bad_request("Local sound card unavailable"))?;
+        let sender = self.sender().await?;
+        let hidden = self.hidden_rooms().await?.read().expect("hidden rooms").clone();
+        if enable && hidden.contains_key(&id.to_string()) {
+            return Err(ApiError::bad_request("Restore the hidden room before selecting it"));
+        }
+        let rooms = sender.group(id, enable, fifo.enabled).await.map_err(ApiError::upstream)?;
+        if rooms.is_empty() {
+            return self.return_to_local(local.id).await;
+        }
+        if rooms.iter().any(|room| hidden.contains_key(room)) {
+            return Err(ApiError::bad_request("Switch to local playback before selecting rooms"));
+        }
+        let verified = match sender.set(&rooms).await {
+            Ok(speakers) => Some(speakers),
+            Err(e) => {
+                // Some receivers only advertise PIN protection on the first connection.
+                if !fifo.enabled {
+                    let _ = sender.set(&[]).await;
+                }
+                self.refresh_outputs(None).await;
+                return Err(ApiError::upstream(e));
+            }
+        };
+        if fifo.enabled {
+            self.refresh_outputs(verified).await;
+            return Ok(());
+        }
+        // MPD releases ALSA as it starts feeding the pipe. OwnTone opens it on first audio.
+        if let Err(e) = self.switch_output(fifo.id, verified).await {
+            let _ = sender.set(&[]).await;
+            return Err(e);
+        }
+        Ok(())
+    }
+
+    async fn return_to_local(&self, id: u32) -> Result<(), ApiError> {
+        // Release OwnTone's ALSA handle before MPD tries to open the same device.
+        // Direct playback must still be recoverable if the sender has gone away.
+        let verified =
+            self.sender().await?.set(&[]).await.inspect_err(|e| warn!("could not clear OwnTone outputs: {e}")).ok();
+        self.wait_until_dac_free(Duration::from_secs(3)).await;
+        self.switch_output(id, verified).await
+    }
+
+    pub async fn speaker_volume(&self, id: u64, volume: u8) -> Result<(), ApiError> {
+        let _guard = self.output_edit.lock().await;
+        if volume > 100 || !self.sending() {
+            return Err(ApiError::bad_request("Select an AirPlay speaker and a volume from 0 to 100"));
+        }
+        self.sender().await?.volume(id, volume).await.map_err(ApiError::upstream)?;
+        self.refresh_outputs(None).await;
+        Ok(())
     }
 
     pub async fn select_output(&self, id: u32) -> Result<(), ApiError> {
+        let _guard = self.output_edit.lock().await;
+        let outputs = self.mpd.outputs().await?;
+        if !outputs.iter().any(|o| o.id == id && !is_sender(o)) {
+            return Err(ApiError::bad_request("Choose a local sound card"));
+        }
+        if outputs.iter().any(|o| is_sender(o) && o.enabled) {
+            return self.return_to_local(id).await;
+        }
+        self.switch_output(id, None).await
+    }
+
+    async fn switch_output(&self, id: u32, verified: Option<Vec<Speaker>>) -> Result<(), ApiError> {
         let was_playing = self.mpd.status().await?.state == PlayState::Play;
         self.mpd.select_output(id).await?;
         // Switching can still leave MPD paused (e.g. the new device was busy a moment); carry on.
         if was_playing && self.mpd.status().await?.state == PlayState::Pause {
             self.mpd.pause(false).await?;
         }
-        self.refresh_outputs().await;
+        self.refresh_outputs(verified).await;
         Ok(())
     }
 

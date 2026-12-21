@@ -54,7 +54,16 @@
 			</a>
 			<button
 				type="button"
-				class="press grid w-14 shrink-0 place-items-center border-l border-line disabled:text-faint"
+				class="press hidden w-16 shrink-0 place-items-center border-l border-line disabled:text-faint md:grid"
+				aria-label="Previous"
+				disabled={!item}
+				onclick={() => api.previous()}
+			>
+				<Glyph name="previous" class="size-[22px]" />
+			</button>
+			<button
+				type="button"
+				class="press grid w-14 shrink-0 place-items-center border-l border-line disabled:text-faint md:w-16"
 				aria-label={hub.playbackLabel}
 				disabled={!item}
 				onclick={() => hub.toggle()}
@@ -63,7 +72,7 @@
 			</button>
 			<button
 				type="button"
-				class="press grid w-14 shrink-0 place-items-center border-l border-line disabled:text-faint"
+				class="press grid w-14 shrink-0 place-items-center border-l border-line disabled:text-faint md:w-16"
 				aria-label="Next"
 				disabled={!item}
 				onclick={() => api.next()}
@@ -84,13 +93,13 @@
 <div class="fixed inset-x-0 bottom-0 z-30 hidden h-(--desktop-player) grid-cols-[minmax(0,1fr)_min(45vw,38rem)_minmax(0,1fr)] border-t border-line bg-bg lg:grid">
 	<div class="flex min-w-0 items-center">
 		{#if hub.external}
-			{@render airplayTile('size-[70px]')}
+			{@render airplayTile('size-[78px]')}
 			<div class="min-w-0 px-3">
 				<div class="truncate text-sm font-bold">AirPlay</div>
 				<div class="truncate text-xs text-muted">Another device is playing here</div>
 			</div>
 		{:else if item && shown}
-			<a href="/now" aria-label="Open now playing" class="shrink-0"><Cover art={shown.art} src={shown.src} class="size-[70px]" /></a>
+			<a href="/now" aria-label="Open now playing" class="shrink-0"><Cover art={shown.art} src={shown.src} class="size-[78px]" /></a>
 			<div class="min-w-0 px-3">
 				<a href="/now" class="block truncate text-[15px] font-bold leading-4 hover:underline">{shown.title}</a>
 				{#if item.albumId}
@@ -125,7 +134,7 @@
 		{/if}
 	</div>
 
-	<div class="flex items-stretch justify-end">
+	<div class="flex min-w-0 items-stretch justify-end">
 		{#if hub.signal.verdict !== 'idle'}
 			<a href="/settings" class="press flex min-w-0 items-center overflow-hidden px-3"><SignalBadge signal={hub.signal} /></a>
 		{/if}

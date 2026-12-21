@@ -50,7 +50,7 @@ class Hub {
 		tracks: 0,
 		missingArt: 0
 	});
-	outputs = $state.raw<Outputs>({ outputs: [], newCards: [] });
+	outputs = $state.raw<Outputs>({ outputs: [], newCards: [], sender: null });
 	/** The Apple Home switch; null when HomeKit is off. */
 	homekit = $state.raw<HomekitStatus | null>(null);
 	/** Downloads through Lidarr; null when Virgil isn't set up for them. */
