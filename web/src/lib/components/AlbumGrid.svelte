@@ -39,8 +39,8 @@
 
 <div {@attach grid.attach} class="gallery relative" style:height="{Math.max(0, rows * rowHeight)}px">
 	{#each visible as album, i (album.id)}
-		{@const index = grid.first * cols + i}
-		{@const versions = library.versions(album.id)}
+		{const index = $derived(grid.first * cols + i)}
+		{const versions = $derived(library.versions(album.id))}
 		<div
 			class="group absolute top-0 left-0"
 			data-album={album.id}

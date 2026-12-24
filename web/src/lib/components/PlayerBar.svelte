@@ -34,7 +34,7 @@
 	class="fixed inset-x-0 z-30 flex h-16 border-t border-line bg-bg lg:hidden"
 	style:bottom={keyboard.height > 0 ? `${keyboard.height}px` : 'calc(var(--nav-h) + env(safe-area-inset-bottom))'}
 >
-	<div class="relative flex min-w-0 flex-1" class:hidden={search.open}>
+	<div class={['relative flex min-w-0 flex-1', search.open && 'hidden']}>
 		{#if hub.external}
 			{@render airplayTile('size-16')}
 			<div class="min-w-0 flex-1 self-center px-3">

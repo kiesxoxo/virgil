@@ -192,7 +192,7 @@
 			<h2 class="label flex h-9 items-center border-b border-line px-3 text-[11px] text-muted">Songs</h2>
 			<ul class="grid sm:grid-cols-2 xl:grid-cols-3">
 				{#each songs.slice(0, songRows) as hit (hit.track.uri)}
-					{@const current = hub.current?.uri === hit.track.uri}
+					{const current = $derived(hub.current?.uri === hit.track.uri)}
 					<li
 						class="border-b border-line last:border-b-0"
 						{@attach contextMenu(
