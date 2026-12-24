@@ -78,8 +78,7 @@
 				loading={eager || known ? 'eager' : 'lazy'}
 				decoding={known ? 'sync' : 'async'}
 				draggable="false"
-				class="absolute inset-0 size-full object-cover"
-				class:opacity-0={!shown}
+				class={['absolute inset-0 size-full object-cover', !shown && 'opacity-0']}
 				{@attach (img) => cached(img, src, (url) => (loaded = url))}
 				onload={(e) => decoded(e.currentTarget, src, (url) => (loaded = url))}
 				onerror={() => (loaded = null)}
