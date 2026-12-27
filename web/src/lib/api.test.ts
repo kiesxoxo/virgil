@@ -36,3 +36,16 @@ test('AirPlay codes keep leading zeros and stay out of URLs', async (t) => {
 		[`/api/speakers/${id}/hidden`, 'POST', false]
 	]);
 });
+
+test('remote transport never requests local playback', async (t) => {
+	Object.assign(globalThis, { $state: (value: unknown) => value });
+	t.after(() => { Reflect.deleteProperty(globalThis, '$state'); });
+	const { api } = await import('./api.ts');
+	const requests: string[] = [];
+	t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
+		requests.push(`${init.method} ${url}`);
+		return new Response(null, { status: 204 });
+	});
+	for (const action of ['previous', 'toggle', 'next'] as const) await api.airplay(action);
+	assert.deepEqual(requests, ['POST /api/airplay/previous', 'POST /api/airplay/toggle', 'POST /api/airplay/next']);
+});

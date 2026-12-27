@@ -1,3 +1,4 @@
+mod airplay;
 mod api;
 mod app;
 mod catalog;
@@ -73,6 +74,9 @@ async fn serve(config: Config, listener: TcpListener) -> anyhow::Result<()> {
 
     tokio::spawn(sync::run_mpd(app.clone()));
     tokio::spawn(sync::run_library(app.clone()));
+    if app.config.sources.contains_key("airplay") {
+        tokio::spawn(airplay::monitor(app.clone()));
+    }
     tokio::spawn(signal::run(app.clone()));
     tokio::spawn(app.clone().monitor_outputs());
     tokio::spawn(downloads::run(app.clone()));

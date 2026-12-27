@@ -1,5 +1,7 @@
 <script lang="ts">
-	import { Airplay, ListMusic, Maximize2 } from '@lucide/svelte';
+	import AirplayCover from './AirplayCover.svelte';
+	import AirplayTransport from './AirplayTransport.svelte';
+	import { ListMusic, Maximize2 } from '@lucide/svelte';
 	import { api } from '../api.ts';
 	import { clock } from '../format.ts';
 	import { hub } from '../hub.svelte.ts';
@@ -25,7 +27,15 @@
 </script>
 
 {#snippet airplayTile(cls: string)}
-	<div class="grid shrink-0 place-items-center bg-surface text-info {cls}"><Airplay class="size-1/2" /></div>
+	<a href="/now" class="touch-menu flex min-w-0 flex-1 items-center">
+		<AirplayCover class={cls} />
+		<div class="min-w-0 px-3">
+			<div class="truncate text-sm font-bold">{hub.source.airplay?.title || 'AirPlay'}</div>
+			<div class="truncate text-xs text-muted">
+				{hub.source.airplay?.artist || hub.source.airplay?.album || (hub.source.airplay?.title ? 'AirPlay' : 'Another device is playing here')}
+			</div>
+		</div>
+	</a>
 {/snippet}
 
 <!-- Phones and tablets: a flat bar on top of the tab bar, with search built in. While the keyboard
@@ -37,13 +47,7 @@
 	<div class={['relative flex min-w-0 flex-1', search.open && 'hidden']}>
 		{#if hub.external}
 			{@render airplayTile('size-16')}
-			<div class="min-w-0 flex-1 self-center px-3">
-				<div class="truncate text-sm font-bold">AirPlay</div>
-				<div class="truncate text-xs text-muted">Another device is playing here</div>
-			</div>
-			<button type="button" class="press-lit wide shrink-0 bg-fg px-3.5 text-[11px] text-bg uppercase" onclick={() => api.play()}>
-				Play here
-			</button>
+			<AirplayTransport compact />
 		{:else}
 			<a href="/now" class="touch-menu flex min-w-0 flex-1 items-center">
 				<Cover art={shown?.art} src={shown?.src} class="size-[62px] shrink-0" />
@@ -94,10 +98,6 @@
 	<div class="flex min-w-0 items-center">
 		{#if hub.external}
 			{@render airplayTile('size-[78px]')}
-			<div class="min-w-0 px-3">
-				<div class="truncate text-sm font-bold">AirPlay</div>
-				<div class="truncate text-xs text-muted">Another device is playing here</div>
-			</div>
 		{:else if item && shown}
 			<a href="/now" aria-label="Open now playing" class="shrink-0"><Cover art={shown.art} src={shown.src} class="size-[78px]" /></a>
 			<div class="min-w-0 px-3">
@@ -117,7 +117,8 @@
 
 	<div class="flex flex-col border-x border-line">
 		{#if hub.external}
-			<button type="button" class="press-lit wide h-full bg-fg text-[13px] text-bg uppercase" onclick={() => api.play()}>Play from library here</button>
+			<AirplayTransport />
+			<button type="button" class="press wide flex-1 text-[11px] uppercase" onclick={() => api.play()}>Play from library here</button>
 		{:else}
 			<Transport />
 			<div class="flex h-[30px] items-center gap-3 border-t border-line px-3">

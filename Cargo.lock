@@ -2678,6 +2678,7 @@ dependencies = [
  "virgil-homekit",
  "virgil-library",
  "virgil-radio",
+ "zbus",
 ]
 
 [[package]]

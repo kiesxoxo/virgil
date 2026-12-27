@@ -256,6 +256,34 @@ Update with `docker compose pull && docker compose up -d`. If the Pi has no inte
 the image from your computer instead (`scripts/push-image.sh user@pi`), then run
 `docker compose up -d --pull never` on the Pi.
 
+### AirPlay 2 artwork and controls
+
+While receiving AirPlay, Virgil’s player bar and Now Playing show the track and
+cover supplied by the sender. Previous, play/pause and next (P, Space and N)
+control the sender. Tap the track to open Now Playing and choose **Play from
+library here** to take the DAC back. Some apps omit metadata or ignore commands.
+
+For existing Docker installations, update Virgil and merge the Shairport Sync 5.9
+image and both `airplay-art` mounts and volume declaration from
+[docker/compose.yaml](docker/compose.yaml). Run `docker compose up -d` while
+AirPlay is idle. Only Shairport writes to this dedicated cache. For native
+installations, update virgild and rerun `deploy/install-airplay2.sh` (preserve
+any local receiver settings before replacing its config).
+Check that `docker compose exec shairport-sync shairport-sync -V` (native: `shairport-sync -V`)
+includes `AirPlay2` and `mrp`.
+
+Start AirPlay from one Apple device. On another device on the same network, open
+Control Centre → AirPlay → **All Speakers and TVs** and select the speaker to see
+artwork and control playback. In Apple Home, tap the AirPlay speaker, separate from
+Virgil’s Siri switch. These controls apply to the AirPlay stream, not local MPD playback.
+
+If the speaker was already paired, [Shairport Sync recommends](https://github.com/mikebrady/shairport-sync/releases/tag/5.9)
+removing and re-adding it in Home and updating any affected automations. If access
+still fails, check **Home Settings → Speakers & TV**. **Anyone on the Same Network**
+allows other users on that network to access the speaker.
+
+### Music storage and configuration
+
 Music on a NAS: mount the share on the Pi at `/mnt/music`, e.g. with this `/etc/fstab` line and a
 `credentials` file holding `username=` and `password=` (mode 600):
 
@@ -275,7 +303,7 @@ Settings live in `compose.yaml`:
 | `ALSA_CARD` | `sndrpihifiberry` | DAC card id from `cat /proc/asound/cards` |
 | `MPD_DOP` | `yes` | DSD64 as DoP; `no` if your DAC does not accept DoP |
 | `AIRPLAY` | `on` | `off` if you run Virgil without the shairport-sync container |
-| `HOMEKIT` | `on` | `off` to keep Virgil out of Apple Home |
+| `HOMEKIT` | `on` | `off` to disable Virgil’s Siri switch |
 
 To take full control, mount your own `/config/mpd.conf` and/or `/config/virgild.toml` into the
 `virgil` container. Both containers use host networking (AirPlay 2, mDNS and NQPTP need it) and the
@@ -308,6 +336,8 @@ All commands are plain HTTP; state changes arrive on `GET /api/ws` (`hello` firs
 
 ```
 POST   /api/player/{play,pause,toggle,stop,next,previous}
+POST   /api/airplay/{previous,toggle,next}
+GET    /api/airplay/art/{name}     current source.airplay.art only
 POST   /api/player/seek            {"seconds": 42}
 POST   /api/player/modes           {"repeat": true, "random": false, "single": false, "consume": false}
 GET    /api/queue

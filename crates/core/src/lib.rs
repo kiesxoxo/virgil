@@ -329,15 +329,27 @@ pub struct SignalPath {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[ts(export)]
+pub struct AirplayTrack {
+    pub title: Option<String>,
+    pub artist: Option<String>,
+    pub album: Option<String>,
+    pub art: Option<String>,
+    pub playing: Option<bool>,
+    pub controls: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
 pub struct SourceState {
     /// `local` or the name of an external source from the config.
     pub active: String,
     pub available: Vec<String>,
+    pub airplay: Option<AirplayTrack>,
 }
 
 impl Default for SourceState {
     fn default() -> Self {
-        Self { active: LOCAL_SOURCE.into(), available: Vec::new() }
+        Self { airplay: None, active: LOCAL_SOURCE.into(), available: Vec::new() }
     }
 }
 

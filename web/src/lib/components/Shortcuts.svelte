@@ -69,17 +69,20 @@
 				}
 				break;
 			case ' ':
-				if (interactive(e.target) || !hub.player.online) return;
+				if (interactive(e.target) || (!hub.external && !hub.player.online)) return;
 				e.preventDefault();
-				hub.toggle();
+				if (!hub.external) hub.toggle();
+				else if (hub.source.airplay?.controls) api.airplay('toggle');
 				break;
 			case 'n':
 			case 'N':
-				api.next();
+				if (!hub.external) api.next();
+				else if (hub.source.airplay?.controls) api.airplay('next');
 				break;
 			case 'p':
 			case 'P':
-				api.previous();
+				if (!hub.external) api.previous();
+				else if (hub.source.airplay?.controls) api.airplay('previous');
 				break;
 			case 'q':
 			case 'Q':

@@ -241,7 +241,7 @@ mod tests {
 
     #[test]
     fn external_sources_are_not_judged() {
-        let source = SourceState { active: "airplay".into(), available: vec!["airplay".into()] };
+        let source = SourceState { airplay: None, active: "airplay".into(), available: vec!["airplay".into()] };
         let path = evaluate(&open("S16_LE", 44_100), &PlayerState::default(), &source);
         assert_eq!(path.verdict, Verdict::External);
         assert_eq!(path.note.as_deref(), Some("airplay"));

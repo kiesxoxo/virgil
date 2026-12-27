@@ -42,7 +42,7 @@ class Hub {
 	player = $state.raw<PlayerState>(idlePlayer);
 	queue = $state.raw<Queue>({ version: 0, items: [] });
 	signal = $state.raw<SignalPath>({ verdict: 'idle', source: null, output: null, device: null, dop: false, note: null });
-	source = $state.raw<SourceState>({ active: 'local', available: [] });
+	source = $state.raw<SourceState>({ active: 'local', available: [], airplay: null });
 	library = $state.raw<LibraryStatus>({
 		revision: 0,
 		scanning: false,

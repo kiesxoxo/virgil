@@ -73,6 +73,8 @@ pub fn router(app: App) -> Router {
         .service(ServeDir::new(app.library.art_dir()));
 
     Router::new()
+        .route("/api/airplay/art/{name}", get(crate::airplay::art))
+        .route("/api/airplay/{action}", post(crate::airplay::control))
         .route("/api/state", get(state))
         .route("/api/ws", get(ws::upgrade))
         .route("/api/player/play", post(play))

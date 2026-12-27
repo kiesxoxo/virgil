@@ -75,7 +75,11 @@ impl Deref for App {
 
 impl App {
     pub fn new(config: Config, library: Library, radio: Nts, homekit: Option<Switch>, fetch: Option<Fetcher>) -> Self {
-        let source = SourceState { active: LOCAL_SOURCE.into(), available: config.sources.keys().cloned().collect() };
+        let source = SourceState {
+            airplay: None,
+            active: LOCAL_SOURCE.into(),
+            available: config.sources.keys().cloned().collect(),
+        };
         let downloads = fetch.as_ref().map(Fetcher::downloads);
         let snapshot = Snapshot { source, downloads, ..Snapshot::default() };
         App(Arc::new(Inner {
@@ -407,7 +411,18 @@ impl App {
     fn set_active_source(&self, name: &str) {
         let mut source = self.source();
         source.active = name.to_string();
+        source.airplay = None;
         self.update(|s| &mut s.source, source, ServerEvent::Source);
+    }
+
+    pub fn set_airplay(&self, track: Option<virgil_core::AirplayTrack>) {
+        let mut snapshot = self.snapshot.write().expect("snapshot lock");
+        let source = &mut snapshot.source;
+        // A D-Bus read may finish after the DAC has already changed hands.
+        if source.active == "airplay" && source.airplay != track {
+            source.airplay = track;
+            let _ = self.events.send(ServerEvent::Source(source.clone()));
+        }
     }
 
     /// Adds album IDs and artwork from the library.

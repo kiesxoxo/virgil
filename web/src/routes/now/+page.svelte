@@ -1,5 +1,7 @@
 <script lang="ts">
-	import { Airplay, ChevronDown, Disc3, ExternalLink, ListMusic } from '@lucide/svelte';
+	import AirplayCover from '#lib/components/AirplayCover.svelte';
+	import AirplayTransport from '#lib/components/AirplayTransport.svelte';
+	import { ChevronDown, Disc3, ExternalLink, ListMusic } from '@lucide/svelte';
 	import Cover from '#lib/components/Cover.svelte';
 	import NowCover from '#lib/components/NowCover.svelte';
 	import OnAir from '#lib/components/OnAir.svelte';
@@ -14,11 +16,12 @@
 	import { hub } from '#lib/hub.svelte.ts';
 	import { isStream, radio } from '#lib/radio.svelte.ts';
 
-	let item = $derived(hub.current);
+	let item = $derived(hub.external ? null : hub.current);
+	let airplay = $derived(hub.source.airplay);
 	let shown = $derived(item ? radio.show(item) : null);
 	let station = $derived(shown?.station ?? null);
 	let stream = $derived(item ? isStream(item.uri) : false);
-	let upNext = $derived(hub.currentIndex >= 0 ? hub.queue.items.slice(hub.currentIndex + 1, hub.currentIndex + 4) : []);
+	let upNext = $derived(!hub.external && hub.currentIndex >= 0 ? hub.queue.items.slice(hub.currentIndex + 1, hub.currentIndex + 4) : []);
 	let room = $state(0);
 	let titleHeight = $state(0);
 	let controlsHeight = $state(0);
@@ -26,7 +29,7 @@
 	const close = () => goBack('/');
 </script>
 
-<svelte:head><title>{shown ? `${shown.title} · ${shown.subtitle}` : 'Now playing'} · Virgil</title></svelte:head>
+<svelte:head><title>{hub.external ? airplay?.title || 'AirPlay' : shown ? `${shown.title} · ${shown.subtitle}` : 'Now playing'} · Virgil</title></svelte:head>
 
 {#snippet head(compact = false)}
 	<button type="button" class="press grid place-items-center" aria-label="Close" onclick={close}>
@@ -56,9 +59,7 @@
 		<div class="artwork border-b border-line md:border-b-0">
 			<div class={['mx-auto', !hub.external && 'fit']} style:--below="{titleHeight + controlsHeight}px">
 				{#if hub.external}
-					<div class="grid aspect-square w-full place-items-center bg-surface text-info">
-						<Airplay class="size-1/3" strokeWidth={1.25} />
-					</div>
+					<AirplayCover class="aspect-square w-full" />
 				{:else if item}
 					<NowCover
 						art={item.art}
@@ -77,11 +78,15 @@
 
 		<div class="flex min-w-0 flex-1 flex-col md:flex-none">
 			{#if hub.external}
-				<div class="px-3 pt-3.5 pb-4 md:px-0 md:pt-0 md:pb-6">
-					<h1 class="wide text-[40px] leading-none">AirPlay</h1>
-					<p class="mt-2 text-[15px] text-muted">Another device is streaming to this player. Its controls live on that device.</p>
+				<div class="px-3 py-4 md:px-0 md:pt-0 md:pb-6">
+					{#if airplay?.title}<p class="label mb-2 text-xs text-info">AirPlay</p>{/if}
+					<h1 class="wide line-clamp-3 text-[clamp(1.5rem,5vw,3rem)] leading-[1.08] wrap-anywhere">{airplay?.title || 'AirPlay'}</h1>
+					{#if airplay?.artist || airplay?.album}
+						<p class="mt-2 line-clamp-2 text-[15px] text-muted wrap-anywhere md:text-lg">{[airplay.artist, airplay.album].filter(Boolean).join(' — ')}</p>
+					{/if}
 				</div>
-				<button type="button" class="press-lit wide h-14 bg-fg text-[15px] text-bg uppercase" onclick={() => api.play()}>Play from library here</button>
+				<AirplayTransport />
+				<button type="button" class="press wide h-12 text-xs uppercase" onclick={() => api.play()}>Play from library here</button>
 			{:else}
 				<div class="px-3 pt-3.5 pb-3 md:p-0" bind:clientWidth={room} bind:clientHeight={titleHeight}>
 					<h1 class="track-title wide md:text-balance wrap-anywhere -mb-[0.16em] line-clamp-3 pb-[0.16em] leading-[1.03]" style:--title-size="{room ? fitTitle(shown?.title ?? 'Not playing', room - 24, { scale: 1.1, max: 72, lines: 3 }) : 24}px">

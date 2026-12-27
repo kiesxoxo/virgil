@@ -47,6 +47,7 @@ const peek = <T>(path: string) => call('GET', path, undefined, undefined, true).
 const postJson = <T>(path: string, body?: unknown) => call('POST', path, body).then((r) => r.json() as Promise<T>);
 
 export const api = {
+	airplay: (action: 'previous' | 'toggle' | 'next') => post(`/api/airplay/${action}`),
 	play: () => post('/api/player/play'),
 	stop: () => post('/api/player/stop'),
 	toggle: () => post('/api/player/toggle'),

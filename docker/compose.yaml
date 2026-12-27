@@ -37,12 +37,13 @@ services:
         bind:
           propagation: rslave
       - /dev/snd:/dev/snd            # sound devices (see device_cgroup_rules)
+      - airplay-art:/var/cache/virgil-airplay:ro
       - virgil-data:/data              # library database, artwork, MPD state
       - /proc/asound:/host/asound:ro # for the bit-perfect check (Docker hides /proc/asound)
       - /run/dbus:/run/dbus          # to end AirPlay sessions; to appear in Apple Home (avahi)
 
   shairport-sync:
-    image: mikebrady/shairport-sync:latest
+    image: mikebrady/shairport-sync:5.9
     network_mode: host
     restart: unless-stopped
     cap_add:
@@ -52,6 +53,7 @@ services:
     environment:
       ENABLE_AVAHI: "0" # use the Pi's own avahi-daemon and D-Bus
     volumes:
+      - airplay-art:/tmp/shairport-sync/.cache/coverart
       - ./shairport-sync.conf:/etc/shairport-sync.conf:ro
       - /run/dbus:/run/dbus
       - /run/avahi-daemon:/run/avahi-daemon
@@ -62,3 +64,4 @@ services:
 
 volumes:
   virgil-data:
+  airplay-art:
