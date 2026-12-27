@@ -30,6 +30,9 @@ docker pull ghcr.io/kiesxoxo/virgil:latest
   just above the player. The app supports light and dark modes and installs on the home screen.
 - **The music** is only read. Tags, covers and files are another tool's job (Lidarr, say): covers
   come from a `cover.*` image in the album folder or a picture embedded in the files, as MPD reads them.
+  With Lidarr configured, Virgil also checks Lidarr's local cover cache for missing artwork.
+  It matches the track path under the artist folder, saves thumbnails only in Virgil's data
+  directory and retries missing covers on library sync and every six hours.
   With Lidarr set up, Virgil can still ask for music it doesn't have (see [Downloads](#downloads)).
 
 ## Bit-perfect, verified

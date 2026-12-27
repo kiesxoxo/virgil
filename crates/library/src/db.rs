@@ -290,11 +290,11 @@ pub fn search(conn: &Connection, q: &str) -> rusqlite::Result<SearchResults> {
     Ok(SearchResults { albums, tracks })
 }
 
-/// Albums whose artwork was never looked up, or whose files changed since; newest first.
+/// Retry misses even when only a sidecar image changed.
 pub fn art_todo(conn: &Connection) -> rusqlite::Result<Vec<(String, String)>> {
     let mut stmt = conn.prepare(
         "SELECT a.id, a.cover_uri FROM albums a LEFT JOIN art ON art.album_id = a.id
-         WHERE art.album_id IS NULL OR art.checked < a.added ORDER BY a.added DESC",
+         WHERE art.album_id IS NULL OR art.art IS NULL OR art.checked < a.added ORDER BY a.added DESC",
     )?;
     stmt.query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?.collect()
 }
@@ -422,6 +422,16 @@ mod tests {
         assert_eq!(hits.tracks[0].album_title, "Post");
 
         assert!(search(&conn, "\"* OR").unwrap().albums.is_empty());
+    }
+
+    #[test]
+    fn missing_art_is_retried_without_file_changes() {
+        let (mut conn, songs) = library();
+        project(&mut conn, songs).unwrap();
+        let todo = art_todo(&conn).unwrap();
+        set_art(&conn, &todo[0].0, None, 2_000_000_000).unwrap();
+        set_art(&conn, &todo[1].0, Some("abc"), 2_000_000_000).unwrap();
+        assert_eq!(art_todo(&conn).unwrap(), todo[..1]);
     }
 
     #[test]

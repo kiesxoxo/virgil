@@ -8,6 +8,7 @@ use crate::{answer, base, client};
 
 const SERVICE: &str = "Lidarr";
 
+#[derive(Clone)]
 pub struct Lidarr {
     http: reqwest::Client,
     base: String,
@@ -260,6 +261,18 @@ impl Lidarr {
 
     pub async fn root_folders(&self) -> anyhow::Result<Vec<RootFolder>> {
         self.get("rootfolder", &[]).await
+    }
+
+    /// Read Lidarr's cached JPEG directly. The public image proxy may refuse requests.
+    pub async fn album_cover(&self, id: u32) -> anyhow::Result<Vec<u8>> {
+        let url = self.url(&format!("mediacover/album/{id}/cover.jpg"));
+        let mut response = self.http.get(url).header("X-Api-Key", &self.key).send().await?.error_for_status()?;
+        let mut bytes = Vec::new();
+        while let Some(chunk) = response.chunk().await? {
+            anyhow::ensure!(bytes.len() + chunk.len() <= 16 * 1024 * 1024, "oversized album cover");
+            bytes.extend_from_slice(&chunk);
+        }
+        Ok(bytes)
     }
 
     pub async fn artists(&self) -> anyhow::Result<Vec<Artist>> {

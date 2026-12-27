@@ -65,11 +65,11 @@ async fn serve(config: Config, listener: TcpListener) -> anyhow::Result<()> {
         warn!("music_dir in the config is no longer used (Virgil only reads the music, through MPD); it can go");
     }
     std::fs::create_dir_all(&config.data_dir).with_context(|| format!("creating {}", config.data_dir.display()))?;
-    let library = Library::open(&config.data_dir, &config.mpd)?;
+    let fetch = downloads_from(&config)?;
+    let library = Library::open(&config.data_dir, &config.mpd, fetch.as_ref().map(|f| f.lidarr.clone()))?;
     let radio = virgil_radio::Nts::new()?;
     let listen = config.listen;
     let (switch, writes) = homekit::start(&config).await.unzip();
-    let fetch = downloads_from(&config)?;
     let app = App::new(config, library, radio, switch, fetch);
 
     tokio::spawn(sync::run_mpd(app.clone()));

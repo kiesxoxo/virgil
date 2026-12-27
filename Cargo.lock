@@ -2637,6 +2637,7 @@ dependencies = [
  "tracing",
  "virgil-core",
  "virgil-engine-mpd",
+ "virgil-fetch",
 ]
 
 [[package]]

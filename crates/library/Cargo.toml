@@ -8,6 +8,7 @@ rust-version.workspace = true
 [dependencies]
 anyhow.workspace = true
 virgil-core.workspace = true
+virgil-fetch.workspace = true
 virgil-engine-mpd.workspace = true
 image.workspace = true
 rusqlite.workspace = true

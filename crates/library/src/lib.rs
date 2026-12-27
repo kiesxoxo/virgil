@@ -6,10 +6,12 @@ mod art;
 mod db;
 mod group;
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
+use virgil_fetch::{lidarr::Lidarr, paths};
 
 use anyhow::Context;
 use rusqlite::Connection;
@@ -57,7 +59,7 @@ fn hidden(uri: &str) -> bool {
 impl Library {
     /// Opens (or creates) `data_dir/library.db` and starts the background
     /// worker. Nothing is scanned until [`Library::request_sync`].
-    pub fn open(data_dir: &Path, mpd_addr: &str) -> anyhow::Result<Self> {
+    pub fn open(data_dir: &Path, mpd_addr: &str, lidarr: Option<Lidarr>) -> anyhow::Result<Self> {
         let art_dir = data_dir.join("art");
         std::fs::create_dir_all(&art_dir).with_context(|| format!("creating {}", art_dir.display()))?;
         let db_path = data_dir.join("library.db");
@@ -76,7 +78,7 @@ impl Library {
                 sizes_completed: AtomicBool::new(false),
             }),
         };
-        library.spawn_worker();
+        library.spawn_worker(lidarr);
         Ok(library)
     }
 
@@ -160,15 +162,19 @@ impl Library {
         });
     }
 
-    fn spawn_worker(&self) {
+    fn spawn_worker(&self, lidarr: Option<Lidarr>) {
         let library = self.clone();
         tokio::spawn(async move {
             loop {
-                library.inner.sync_requested.notified().await;
+                let scan = tokio::select! {
+                    _ = library.inner.sync_requested.notified() => true,
+                    _ = tokio::time::sleep(std::time::Duration::from_secs(6 * 3600)) => false,
+                };
                 library.set_scanning(true);
-                if let Err(e) = library.sync().await {
+                let result = if scan { library.sync().await } else { Ok(()) };
+                if let Err(e) = result {
                     warn!("library sync failed: {e:#}");
-                } else if let Err(e) = library.fetch_art().await {
+                } else if let Err(e) = library.fetch_art(lidarr.as_ref()).await {
                     warn!("artwork pass stopped: {e:#}");
                 } else if let Err(e) = library.complete_art().await {
                     warn!("artwork sizes pass stopped: {e:#}");
@@ -217,12 +223,13 @@ impl Library {
         Ok(songs)
     }
 
-    async fn fetch_art(&self) -> anyhow::Result<()> {
+    async fn fetch_art(&self, lidarr: Option<&Lidarr>) -> anyhow::Result<()> {
         let todo = self.db(|conn| db::art_todo(conn)).await?;
         if todo.is_empty() {
             return Ok(());
         }
         info!("artwork: checking {} albums", todo.len());
+        let mut missing = HashMap::new();
         let mut pending = 0;
         for (album_id, uri) in todo {
             let key = match self.picture(&uri).await? {
@@ -235,6 +242,9 @@ impl Library {
                 },
                 None => None,
             };
+            if key.is_none() {
+                missing.insert(uri, album_id.clone());
+            }
             // A cover that came, went or changed; one looked at again and found the same is no news.
             if self.record_art(album_id, key).await? {
                 pending += 1;
@@ -250,6 +260,49 @@ impl Library {
             // No cover changed, but how many albums have none may have.
             let status = self.db(|conn| db::status(conn)).await?;
             self.publish(status);
+        }
+        if let Some(lidarr) = lidarr.filter(|_| !missing.is_empty()) {
+            if let Err(e) = self.recover_art(lidarr, missing).await {
+                warn!("Lidarr artwork: {e:#}");
+            }
+        }
+        Ok(())
+    }
+
+    /// Match actual files, so editions and namesakes cannot be confused by title.
+    async fn recover_art(&self, lidarr: &Lidarr, mut missing: HashMap<String, String>) -> anyhow::Result<()> {
+        // Bound network waits without cancelling thumbnail writes or index updates.
+        let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(60);
+        let artists = tokio::time::timeout_at(deadline, lidarr.artists()).await??;
+        for artist in artists {
+            let Some((root, folder)) = artist.path.rsplit_once('/') else { continue };
+            if !missing.keys().any(|uri| paths::artist_folder(uri) == folder) {
+                continue;
+            }
+            let files = match tokio::time::timeout_at(deadline, lidarr.artist_files(artist.id)).await? {
+                Ok(files) => files,
+                Err(e) => {
+                    debug!("Lidarr artist files: {e}");
+                    continue;
+                }
+            };
+            for file in files {
+                let Some(uri) = paths::in_library(root, &file.path) else { continue };
+                let Some(id) = missing.remove(&uri) else { continue };
+                let key = async {
+                    let bytes = tokio::time::timeout_at(deadline, lidarr.album_cover(file.album_id)).await??;
+                    self.thumbs(bytes).await
+                }
+                .await;
+                match key {
+                    Ok(key) => {
+                        if self.record_art(id, Some(key)).await? {
+                            self.bump().await?;
+                        }
+                    }
+                    Err(e) => debug!("Lidarr artwork for {uri}: {e:#}"),
+                }
+            }
         }
         Ok(())
     }
