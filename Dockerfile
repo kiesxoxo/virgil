@@ -9,7 +9,7 @@
 # a full FFmpeg with Mesa, LLVM, ICU, Samba, PipeWire and more (~800 MB).
 
 # --- web UI ------------------------------------------------------------------
-FROM --platform=$BUILDPLATFORM node:24-bookworm-slim AS web
+FROM --platform=$BUILDPLATFORM node:26-bookworm-slim AS web
 WORKDIR /src/web
 COPY web/package.json web/package-lock.json ./
 RUN npm ci --no-audit --no-fund
