@@ -83,7 +83,7 @@
 		</a>
 		<nav aria-label="Main" class="flex flex-1 flex-col gap-0 pb-4">
 			{#each nav as item (item.href)}
-				{@const active = item.active(routeId)}
+				{const active = $derived(item.active(routeId))}
 				{#if item.href === '/' || item.href === '/radio'}
 					<div class="label mb-2 px-3 text-[10px] tracking-[0.12em] text-muted {item.href === '/' ? 'mt-4' : 'mt-6'}">
 						{item.href === '/' ? 'Library' : 'Playback'}
@@ -132,10 +132,10 @@
 	<PlayerBar />
 
 	<!-- Stays beneath the on-screen keyboard rather than riding up with it. -->
-	<nav aria-label="Main" class="pb-safe fixed inset-x-0 bottom-0 z-30 border-t border-line bg-bg lg:hidden" class:hidden={keyboard.height > 0}>
+	<nav aria-label="Main" class={['pb-safe fixed inset-x-0 bottom-0 z-30 border-t border-line bg-bg lg:hidden', keyboard.height > 0 && 'hidden']}>
 		<div class="grid h-(--nav-h) grid-cols-6">
 			{#each nav as item (item.label)}
-				{@const active = item.active(routeId)}
+				{const active = $derived(item.active(routeId))}
 				<a
 					href={item.href}
 					class="wide grid place-items-center border-l border-line text-[11px] uppercase first:border-l-0 max-md:font-mono max-md:text-[clamp(8px,2.55vw,10px)] max-md:font-medium max-md:tracking-[0.02em] {active ? 'bg-fg text-bg' : 'press text-muted hover:bg-surface hover:text-fg'}"

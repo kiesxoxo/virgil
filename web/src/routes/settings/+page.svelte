@@ -151,8 +151,8 @@
 								<p class="mt-1 text-sm text-muted">Add rooms to play in sync with the local output at 16-bit / 44.1 kHz. Clear all rooms for direct playback.</p>
 							</div>
 							{#each sender.speakers ?? [] as speaker (speaker.id)}
-								{@const checked = sender.active && speaker.selected}
-								{@const needsPair = speaker.needs_auth_key && !checked}
+								{const checked = $derived(sender.active && speaker.selected)}
+								{const needsPair = $derived(speaker.needs_auth_key && !checked)}
 								<div class="flex">
 									<button
 										type="button"

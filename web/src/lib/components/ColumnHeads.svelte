@@ -21,7 +21,7 @@
 	<div class="grid min-w-0 flex-1 items-center gap-x-4 {art ? '' : 'pl-3'}" style:grid-template-columns={template}>
 		{#if art}<span></span>{/if}
 		{#each columns as column (column.key)}
-			{@const active = sort.key === column.key}
+			{const active = $derived(sort.key === column.key)}
 			<button
 				type="button"
 				role="columnheader"

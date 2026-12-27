@@ -62,8 +62,8 @@
 		<!-- Side by side even on phones, like the player's two buttons. -->
 		<div class="mx-(--gutter) grid grid-cols-2 gap-3 md:gap-6">
 			{#each radio.data.live as station, i (station.id)}
-				{@const show = station.now}
-				{@const progress = radio.progress(station)}
+				{const show = $derived(station.now)}
+				{const progress = $derived(radio.progress(station))}
 				<div class="relative flex min-w-0 flex-col">
 					<button
 						type="button"
@@ -120,7 +120,7 @@
 		<h2 class="label mt-4 flex h-10 items-center border-t border-line px-(--gutter) text-[11px] text-muted">Infinite Mixtapes</h2>
 		<ul class="mx-(--gutter) grid grid-cols-4 gap-1.5 sm:grid-cols-8 md:gap-3">
 			{#each radio.data.mixtapes as station (station.id)}
-				{@const active = on(station)}
+				{const active = $derived(on(station))}
 				<li>
 					<button
 						type="button"

@@ -41,7 +41,7 @@
 </script>
 
 {#snippet versionsTag(album: Album)}
-	{@const versions = library.versions(album.id).length}
+	{const versions = $derived(library.versions(album.id).length)}
 	{#if versions > 1}
 		<span class="label shrink-0 text-[10px] text-muted">×{versions}</span>
 	{/if}
@@ -60,8 +60,8 @@
 	style:height="{albums.length * rowHeight}px"
 >
 	{#each visible as album, i (album.id)}
-		{@const index = list.first + i}
-		{@const playing = album.id === playingAlbum}
+		{const index = $derived(list.first + i)}
+		{const playing = $derived(album.id === playingAlbum)}
 		<div
 			role="row"
 			data-album={album.id}

@@ -187,7 +187,7 @@
 				{#if versions.length > 1}
 					<div class="flex flex-wrap border-t border-line" role="radiogroup" aria-label="Versions">
 						{#each versions as version (version.id)}
-							{@const active = version.id === data.id}
+							{const active = $derived(version.id === data.id)}
 							<a
 								href="/album/{version.id}"
 								onclick={(e) => {
@@ -311,9 +311,9 @@
 {/if}
 
 {#snippet discHeader(side: Side)}
-	{@const onDisc = side.tracks.some((t) => t.uri === hub.current?.uri)}
-	{@const label = `Disc ${side.number}`}
-	{@const allPicked = side.tracks.every((t) => selected.has(t.uri))}
+	{const onDisc = $derived(side.tracks.some((t) => t.uri === hub.current?.uri))}
+	{const label = $derived(`Disc ${side.number}`)}
+	{const allPicked = $derived(side.tracks.every((t) => selected.has(t.uri)))}
 	<li class="flex min-h-11 items-stretch border-b border-line bg-surface">
 		<div class="min-w-0 flex-1 self-center px-3 py-1.5">
 			<h2 class="label truncate text-[11px] {onDisc ? 'text-accent' : ''}" title={side.title ?? undefined}>{side.title ?? label}</h2>
@@ -341,8 +341,8 @@
 {/snippet}
 
 {#snippet trackRow(track: Track, i: number)}
-	{@const current = hub.current?.uri === track.uri}
-	{@const picked = selecting && selected.has(track.uri)}
+	{const current = $derived(hub.current?.uri === track.uri)}
+	{const picked = $derived(selecting && selected.has(track.uri))}
 	<li
 		class="group flex items-stretch border-b border-line hover:bg-surface {picked ? 'bg-surface-2' : ''}"
 		{@attach contextMenu(

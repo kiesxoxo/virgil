@@ -117,7 +117,7 @@
 	{:else if view === 'list'}
 		<div role="table" aria-label={title} aria-rowcount={shown.length} class="relative" style:height="{shown.length * rowHeight}px" {@attach rows.attach}>
 			{#each visible as group, i (group.key)}
-				{@const none = group.key === NO_GENRE}
+				{const none = $derived(group.key === NO_GENRE)}
 				<div
 					role="row"
 					aria-rowindex={rows.first + i + 1}
@@ -158,7 +158,7 @@
 	{:else}
 		<ul class="gallery relative" style:height="{Math.max(0, Math.ceil(shown.length / cols) * rowHeight)}px" {@attach rows.attach}>
 			{#each visible as group, i (group.key)}
-				{@const index = rows.first * cols + i}
+				{const index = $derived(rows.first * cols + i)}
 				<li
 					class="absolute top-0 left-0"
 					style:width="{tile}px"

@@ -54,7 +54,7 @@
 				{@render heading('Artists in Lidarr’s catalogue')}
 				<ul class="grid sm:grid-cols-2 xl:grid-cols-3">
 					{#each shown.artists.slice(0, 6) as artist (artist.id)}
-						{@const here = !!find(library.artists, artist.name)}
+						{const here = $derived(!!find(library.artists, artist.name))}
 						<li class="border-b border-line">
 							<button type="button" class="press flex min-h-14 w-full items-center gap-3 px-3 py-2 text-left" onclick={() => openArtist(artist)}>
 								<span class="min-w-0 flex-1">

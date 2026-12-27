@@ -54,7 +54,7 @@
 
 	<div class="player flex flex-1 flex-col">
 		<div class="artwork border-b border-line md:border-b-0">
-			<div class="mx-auto" class:fit={!hub.external} style:--below="{titleHeight + controlsHeight}px">
+			<div class={['mx-auto', !hub.external && 'fit']} style:--below="{titleHeight + controlsHeight}px">
 				{#if hub.external}
 					<div class="grid aspect-square w-full place-items-center bg-surface text-info">
 						<Airplay class="size-1/3" strokeWidth={1.25} />
@@ -102,7 +102,7 @@
 			<!-- Below on a phone, where the scrubber and the keys stay at the bottom of the screen. -->
 			<div class="md:order-3 md:mt-5 md:border-b md:border-line">
 				{#if station}
-					{@const show = station.now}
+					{const show = $derived(station.now)}
 					<div class="flex flex-col gap-3 border-t border-line px-3 py-3.5 text-sm">
 						{#if show}
 							{#if show.genres.length}
@@ -138,7 +138,7 @@
 						<h2 class="label flex h-9 items-center px-3 text-[11px] text-muted">Up next</h2>
 						<ul>
 							{#each upNext as next (next.id)}
-								{@const shownNext = radio.show(next)}
+								{const shownNext = $derived(radio.show(next))}
 								<li class="border-t border-line">
 									<button type="button" class="press flex w-full items-center gap-3 pr-3 text-left" onclick={() => api.playItem(next.id)}>
 										<Cover art={shownNext.art} src={shownNext.src} class="size-14 shrink-0" />

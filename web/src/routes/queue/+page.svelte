@@ -88,7 +88,7 @@
 <svelte:head><title>Queue · Virgil</title></svelte:head>
 
 {#snippet row(item: QueueItem, dim: boolean, k?: number)}
-	{@const shown = radio.show(item)}
+	{const shown = $derived(radio.show(item))}
 	<li
 		class="flex items-stretch border-b border-line hover:bg-surface [contain-intrinsic-size:auto_56px] [content-visibility:auto] {dim ? 'opacity-55 hover:opacity-100' : ''} {k !== undefined && drag?.from === k ? 'relative z-10 bg-surface-2' : ''}"
 		style:transform={k !== undefined && drag && shift(k) ? `translateY(${shift(k)}px)` : undefined}
@@ -163,8 +163,8 @@
 			</div>
 
 			{#if hub.current}
-				{@const item = hub.current}
-				{@const shown = radio.show(item)}
+				{const item = $derived(hub.current)}
+				{const shown = $derived(radio.show(item))}
 				<h2 class="label flex h-9 items-center border-b border-line bg-surface px-3 text-[11px] text-accent">Now playing</h2>
 				<a href="/now" class="flex items-center gap-3 border-b border-line bg-surface px-3 py-2 hover:bg-surface-2">
 					<Cover art={shown.art} src={shown.src} class="size-16 shrink-0" />

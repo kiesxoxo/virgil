@@ -51,8 +51,7 @@
 <div class="w-full">
 	<div
 		bind:this={track}
-		class="flex touch-none items-center select-none {times ? 'h-11' : 'h-6'}"
-		class:cursor-pointer={active}
+		class={['flex touch-none items-center select-none', times ? 'h-11' : 'h-6', active && 'cursor-pointer']}
 		role="slider"
 		tabindex={active ? 0 : -1}
 		aria-label="Seek"
