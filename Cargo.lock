@@ -2612,7 +2612,7 @@ name = "virgil-homekit"
 version = "0.16.3"
 dependencies = [
  "anyhow",
- "base64 0.22.1",
+ "base64 0.23.1",
  "futures-util",
  "num-bigint",
  "ring",
